@@ -3618,7 +3618,15 @@ void t7_tissues(const SDiveState * pState)
 
 
 
-/* Third line of the labels of the position view: progress or result of an acquire GNSS fix session. Returns the number of characters written */
+/* Position of the session line of the position view (progress or result of an acquire GNSS fix session).
+ * It is a line of its own (font T24, 28 px high, ink 23 px) in the free band between the signal bars and the last known position,
+ * and not the third label line, whose ink overlaps the bars (see t7_showPosition). Heights are counted from the bottom of the frame:
+ * - normal display: the bars cover 148..187 px, the ink of the last known position ends at 104 px
+ *   => the line starts 32 px above the Y0 of the value window (83), its ink covers 115..137 px: 10 px clearance to both
+ * - flipped display: the bars cover 228..267 px, the line keeps the position of the third label line (Y1 = 311, ink 289..311) */
+#define POSITION_SESSION_LINE_OFFSET_Y		(32u)
+
+/* Text of the session line of the position view. Returns the number of characters written */
 static uint8_t t7_getGnssAcquireText(char* pText, uint8_t size)
 {
     uint16_t remaining;
@@ -3630,31 +3638,31 @@ static uint8_t t7_getGnssAcquireText(char* pText, uint8_t size)
             remaining = gnssAcquire_getRemainingS();
             if(gnssAcquire_isWaitingForEphemeris())		/* fix OK, waiting for the ephemeris */
             {
-                length = snprintf(pText, size, "\001\020Fix OK eph %u/%u %u:%02u\n\r", gnssAcquire_getEphemerisCount(), GNSS_ACQUIRE_EPH_MIN_SV, remaining / 60, remaining % 60);
+                length = snprintf(pText, size, "\001\020Fix OK eph %u/%u %u:%02u", gnssAcquire_getEphemerisCount(), GNSS_ACQUIRE_EPH_MIN_SV, remaining / 60, remaining % 60);
             }
             else
             {
-                length = snprintf(pText, size, "\001\020Fix %u:%02u BACK=stop\n\r", remaining / 60, remaining % 60);
+                length = snprintf(pText, size, "\001\020Fix %u:%02u BACK=stop", remaining / 60, remaining % 60);
             }
             break;
         case GNSS_ACQUIRE_COMPLETE:
-            length = snprintf(pText, size, "\001\026Fix + ephemeris OK\n\r");
+            length = snprintf(pText, size, "\001\026Fix + ephemeris OK");
             break;
         case GNSS_ACQUIRE_FIX_ONLY:
-            length = snprintf(pText, size, "\001\024Fix, eph %u/%u\n\r", gnssAcquire_getEphemerisCount(), GNSS_ACQUIRE_EPH_MIN_SV);
+            length = snprintf(pText, size, "\001\024Fix, eph %u/%u", gnssAcquire_getEphemerisCount(), GNSS_ACQUIRE_EPH_MIN_SV);
             break;
         case GNSS_ACQUIRE_POORFIX:
-            length = snprintf(pText, size, "\001\024Poor fix only\n\r");
+            length = snprintf(pText, size, "\001\024Poor fix only");
             break;
         case GNSS_ACQUIRE_TIMEOUT:
-            length = snprintf(pText, size, "\001\025No fix, timed out\n\r");
+            length = snprintf(pText, size, "\001\025No fix, timed out");
             break;
         case GNSS_ACQUIRE_LOWBATTERY:
-            length = snprintf(pText, size, "\001\025Low battery\n\r");
+            length = snprintf(pText, size, "\001\025Low battery");
             break;
         case GNSS_ACQUIRE_CANCELLED:
         case GNSS_ACQUIRE_ABORTED:
-            length = snprintf(pText, size, "\001\020Fix search stopped\n\r");
+            length = snprintf(pText, size, "\001\020Fix search stopped");
             break;
         default:
             break;
@@ -3670,6 +3678,8 @@ void t7_showPosition(void)
     point_t start, stop;
     uint8_t index = 0;
     uint8_t color = 0;
+    uint16_t sessionY0, sessionY1, sessionLines;
+    uint16_t labelY1 = 0;
     SSettings* pSettings = settingsGetPointer();
     uint8_t gnssAlive = stateUsed->lifeData.gnssData.alive & GNSS_ALIVE_STATE_ALIVE;	/* satellite data is only current while the receiver answers */
 
@@ -3685,6 +3695,7 @@ void t7_showPosition(void)
     {
        	t7cY0free.WindowY0 = t7cH.WindowY0 + 15;
         t7cY0free.WindowY1 = t7cY0free.WindowY0 + 250;
+        labelY1 = t7cY0free.WindowY1;
     }
 
     if(!GNSS_HAS_FIX(&stateUsed->lifeData.gnssData))
@@ -3705,7 +3716,6 @@ void t7_showPosition(void)
 		textpointer += snprintf(&text[textpointer],50,"\001Latitude\n\r");
 		textpointer += snprintf(&text[textpointer],50,"\001Longitude\n\r");
     }
-    textpointer += t7_getGnssAcquireText(&text[textpointer], 50);
     GFX_write_string(&FontT24, &t7cY0free, text, 1);
 
     if(!pSettings->FlipDisplay)
@@ -3772,7 +3782,26 @@ void t7_showPosition(void)
     	}
     }
 
-
+    /* session line: a line of its own which does not overlap the bars, the window is restored afterwards */
+    if(t7_getGnssAcquireText(text, 50) != 0)
+    {
+    	sessionY0 = t7cY0free.WindowY0;
+    	sessionY1 = t7cY0free.WindowY1;
+    	sessionLines = t7cY0free.WindowNumberOfTextLines;
+    	t7cY0free.WindowNumberOfTextLines = 1;
+    	if(!pSettings->FlipDisplay)
+    	{
+    		t7cY0free.WindowY0 = sessionY0 + POSITION_SESSION_LINE_OFFSET_Y;
+    	}
+    	else
+    	{
+    		t7cY0free.WindowY1 = labelY1;
+    	}
+    	GFX_write_string(&FontT24, &t7cY0free, text, 1);
+    	t7cY0free.WindowY0 = sessionY0;
+    	t7cY0free.WindowY1 = sessionY1;
+    	t7cY0free.WindowNumberOfTextLines = sessionLines;
+    }
 }
 void t7_SummaryOfLeftCorner(void)
 {
