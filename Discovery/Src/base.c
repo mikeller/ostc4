@@ -1903,12 +1903,12 @@ void gnssAcquire_start(void)
 	gnssAcquireHasFix = 0;
 	gnssAcquirePoorFixSeen = 0;
 	gnssAcquireEphCount = 0;
+	gnssAcquireStartTick = HAL_GetTick();
 	if(pStateReal->warnings.lowBattery)		/* same threshold as the low battery warning */
 	{
 		gnssAcquire_end(GNSS_ACQUIRE_LOWBATTERY);
 		return;
 	}
-	gnssAcquireStartTick = HAL_GetTick();
 	gnssAcquireState = GNSS_ACQUIRE_ACTIVE;
 	time_without_button_pressed_deciseconds = 0;
 }
@@ -2002,6 +2002,20 @@ gnssAcquireState_t gnssAcquire_getState(void)
 		gnssAcquireState = GNSS_ACQUIRE_IDLE;	/* the result is outdated */
 	}
 	return gnssAcquireState;
+}
+
+/* Duration of the session: the time since the start while it runs, the duration of the last session if it has ended (until the result is outdated) */
+uint32_t gnssAcquire_getElapsedS(void)
+{
+	if(gnssAcquire_getState() == GNSS_ACQUIRE_IDLE)
+	{
+		return 0;
+	}
+	if(gnssAcquireState == GNSS_ACQUIRE_ACTIVE)
+	{
+		return time_elapsed_ms(gnssAcquireStartTick, HAL_GetTick()) / 1000u;
+	}
+	return time_elapsed_ms(gnssAcquireStartTick, gnssAcquireEndTick) / 1000u;
 }
 
 /* Remaining time of the current phase: the wait for a fix (overall timeout) or the wait for the ephemeris (hold time or overall timeout) */

@@ -152,6 +152,7 @@ gnssAcquireState_t gnssAcquire_getState(void);
 uint8_t gnssAcquire_isWaitingForEphemeris(void);
 uint8_t gnssAcquire_getEphemerisCount(void);
 uint16_t gnssAcquire_getRemainingS(void);
+uint32_t gnssAcquire_getElapsedS(void);
 
 #ifdef T7_DEBUG_RUNTIME
 uint32_t getMainLoopTime();
