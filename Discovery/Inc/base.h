@@ -101,6 +101,20 @@ typedef enum
 	LOCK_UNLOCKED
 } SButtonLock;
 
+#define GNSS_ACQUIRE_TIMEOUT_S		(15u * 60u)	/* an acquire GNSS fix session ends after this time without a fix */
+#define GNSS_ACQUIRE_RESULT_SHOW_S	(60u)		/* the result of a session is reported for this time */
+
+typedef enum
+{
+	GNSS_ACQUIRE_IDLE = 0,		/* no session or the result is outdated */
+	GNSS_ACQUIRE_ACTIVE,		/* session running: the unit is kept awake */
+	GNSS_ACQUIRE_FIX,			/* result: fix acquired */
+	GNSS_ACQUIRE_TIMEOUT,		/* result: no fix within GNSS_ACQUIRE_TIMEOUT_S */
+	GNSS_ACQUIRE_CANCELLED,		/* result: stopped by the user */
+	GNSS_ACQUIRE_LOWBATTERY,	/* result: stopped because the battery is low */
+	GNSS_ACQUIRE_ABORTED		/* result: stopped because the unit left surface mode (e.g. dive start) */
+} gnssAcquireState_t;
+
 /* Exported macro ------------------------------------------------------------*/
 /* Exported functions ------------------------------------------------------- */
 
@@ -124,6 +138,13 @@ void set_Backlight_Boost(uint8_t level);
 void StoreButtonAction(uint8_t action);
 SButtonLock get_ButtonLock(void);
 void reset_ButtonLock(void);
+
+void gnssAcquire_start(void);
+void gnssAcquire_cancel(void);
+void gnssAcquire_update(void);
+uint8_t gnssAcquire_isActive(void);
+gnssAcquireState_t gnssAcquire_getState(void);
+uint16_t gnssAcquire_getRemainingS(void);
 
 #ifdef T7_DEBUG_RUNTIME
 uint32_t getMainLoopTime();

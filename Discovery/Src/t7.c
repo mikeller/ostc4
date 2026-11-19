@@ -3618,6 +3618,38 @@ void t7_tissues(const SDiveState * pState)
 
 
 
+/* Third line of the labels of the position view: progress or result of an acquire GNSS fix session. Returns the number of characters written */
+static uint8_t t7_getGnssAcquireText(char* pText, uint8_t size)
+{
+    uint16_t remaining;
+    uint8_t length = 0;
+
+    switch(gnssAcquire_getState())
+    {
+        case GNSS_ACQUIRE_ACTIVE:
+            remaining = gnssAcquire_getRemainingS();
+            length = snprintf(pText, size, "\001\020Fix %u:%02u BACK=stop\n\r", remaining / 60, remaining % 60);
+            break;
+        case GNSS_ACQUIRE_FIX:
+            length = snprintf(pText, size, "\001\026Fix acquired\n\r");
+            break;
+        case GNSS_ACQUIRE_TIMEOUT:
+            length = snprintf(pText, size, "\001\025Timed out\n\r");
+            break;
+        case GNSS_ACQUIRE_LOWBATTERY:
+            length = snprintf(pText, size, "\001\025Low battery\n\r");
+            break;
+        case GNSS_ACQUIRE_CANCELLED:
+        case GNSS_ACQUIRE_ABORTED:
+            length = snprintf(pText, size, "\001\020Fix search stopped\n\r");
+            break;
+        default:
+            break;
+    }
+    return length;
+}
+
+
 void t7_showPosition(void)
 {
     char text[256+50];
@@ -3659,6 +3691,7 @@ void t7_showPosition(void)
 		textpointer += snprintf(&text[textpointer],50,"\001Latitude\n\r");
 		textpointer += snprintf(&text[textpointer],50,"\001Longitude\n\r");
     }
+    textpointer += t7_getGnssAcquireText(&text[textpointer], 50);
     GFX_write_string(&FontT24, &t7cY0free, text, 1);
 
     if(!pSettings->FlipDisplay)
@@ -4184,6 +4217,11 @@ void t7_ChargerView(void)
 bool t7_isCompassShowing(void)
 {
     return selection_customview == CVIEW_Compass || selection_custom_field == LLC_Compass;
+}
+
+bool t7_isPositionViewSelected(void)
+{
+    return selection_customview == CVIEW_Position;
 }
 
 void t7_drawAcentGraph(uint8_t color)

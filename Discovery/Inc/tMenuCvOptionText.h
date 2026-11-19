@@ -46,6 +46,7 @@ enum CVOPTIONS						/* the order defines the priority as well */
 		CVOPT_Tempstick,
 		CVOPT_Cave,
 		CVOPT_Timer,
+		CVOPT_GNSS_Acquire,		/* last: lowest priority, must not displace the existing entries if the page is full (MAXLINES) */
 		CVOPT_END
 };
 
@@ -68,6 +69,7 @@ uint8_t tMCvOptText_refreshO2(char* pText);
 uint8_t tMCvOptText_refreshCO2(char* pText);
 uint8_t tMCvOptText_refreshCave(char* pText);
 uint8_t tMCvOptText_refreshGNSS(char* pText);
+uint8_t tMCvOptText_refreshGNSSAcquire(char* pText);
 
 
 #endif /* TMENU_CVOPTIONTEXT_H */

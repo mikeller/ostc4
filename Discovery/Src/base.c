@@ -582,6 +582,7 @@ int main(void)
         	timeGfxLoop = time_elapsed_ms(startTimeGfxLoop, HAL_GetTick());
 #endif
         	TimeoutControl();							/* exit menus if needed */
+        	gnssAcquire_update();						/* end of an acquire GNSS fix session */
 
 #ifdef ENABLE_MOTION_CONTROL
         	if((stateUsed->mode == MODE_DIVE) && (settingsGetPointer()->MotionDetection != MOTION_DETECT_OFF))		/* handle motion events in divemode only */
@@ -890,7 +891,14 @@ static void TriggerButtonAction()
 			} else if (action == ACTION_BUTTON_BACK) {
 				if (get_globalState() == StS)
 				{
-					openInfo(StILOGLIST);
+					if((gnssAcquire_isActive()) && (t7_isPositionViewSelected()))	/* stops the session instead of opening the logbook while the position is shown */
+					{
+						gnssAcquire_cancel();
+					}
+					else
+					{
+						openInfo(StILOGLIST);
+					}
 				}
 				else if ((status.page == PageDive) && (pSettings->design < 7))
 				{
@@ -1853,6 +1861,106 @@ static void TimeoutControlRequestModechange(void)
 	RequestModeChange = 1;
 }
 
+/* Acquire GNSS fix session: keeps the unit awake (see TimeoutControl) until a fix is available, the timeout elapsed or the session is stopped.
+ * The receiver stays at full power as long as the unit is awake: it is only put into power save mode by the RTE on shutdown and during a dive.
+ * The state is not stored: a reset or a power down ends the session, the unit then behaves as without a session. */
+static gnssAcquireState_t gnssAcquireState = GNSS_ACQUIRE_IDLE;
+static uint32_t gnssAcquireStartTick = 0;
+static uint32_t gnssAcquireEndTick = 0;
+
+static void gnssAcquire_end(gnssAcquireState_t result)
+{
+	gnssAcquireState = result;
+	gnssAcquireEndTick = HAL_GetTick();
+	time_without_button_pressed_deciseconds = 0;	/* the normal auto power down countdown restarts now, to leave time to read the result */
+	if((result == GNSS_ACQUIRE_FIX) || (result == GNSS_ACQUIRE_TIMEOUT) || (result == GNSS_ACQUIRE_LOWBATTERY))
+	{
+		requestBuzzerActivation(REQUEST_BUZZER_ONCE);
+	}
+}
+
+void gnssAcquire_start(void)
+{
+	const SDiveState* pStateReal = stateRealGetPointer();
+
+	if((!isGnssAvailable()) || (pStateReal->mode != MODE_SURFACE) || (gnssAcquireState == GNSS_ACQUIRE_ACTIVE))
+	{
+		return;
+	}
+	if(!t7_customview_disabled(CVIEW_Position))
+	{
+		t7_select_customview(CVIEW_Position);
+	}
+	if(pStateReal->warnings.lowBattery)		/* same threshold as the low battery warning */
+	{
+		gnssAcquire_end(GNSS_ACQUIRE_LOWBATTERY);
+		return;
+	}
+	gnssAcquireStartTick = HAL_GetTick();
+	gnssAcquireState = GNSS_ACQUIRE_ACTIVE;
+	time_without_button_pressed_deciseconds = 0;
+}
+
+void gnssAcquire_cancel(void)
+{
+	if(gnssAcquireState == GNSS_ACQUIRE_ACTIVE)
+	{
+		gnssAcquire_end(GNSS_ACQUIRE_CANCELLED);
+	}
+}
+
+void gnssAcquire_update(void)
+{
+	const SDiveState* pStateReal = stateRealGetPointer();
+
+	if(gnssAcquireState != GNSS_ACQUIRE_ACTIVE)
+	{
+		return;
+	}
+	if((pStateReal->mode != MODE_SURFACE) || (get_globalState() == StStop))
+	{
+		gnssAcquire_end(GNSS_ACQUIRE_ABORTED);
+	}
+	else if(GNSS_HAS_FIX(&pStateReal->lifeData.gnssData))
+	{
+		gnssAcquire_end(GNSS_ACQUIRE_FIX);
+	}
+	else if(pStateReal->warnings.lowBattery)
+	{
+		gnssAcquire_end(GNSS_ACQUIRE_LOWBATTERY);
+	}
+	else if(time_elapsed_ms(gnssAcquireStartTick, HAL_GetTick()) >= (GNSS_ACQUIRE_TIMEOUT_S * 1000u))
+	{
+		gnssAcquire_end(GNSS_ACQUIRE_TIMEOUT);
+	}
+}
+
+uint8_t gnssAcquire_isActive(void)
+{
+	return (gnssAcquireState == GNSS_ACQUIRE_ACTIVE);
+}
+
+gnssAcquireState_t gnssAcquire_getState(void)
+{
+	if((gnssAcquireState > GNSS_ACQUIRE_ACTIVE) && (time_elapsed_ms(gnssAcquireEndTick, HAL_GetTick()) > (GNSS_ACQUIRE_RESULT_SHOW_S * 1000u)))
+	{
+		gnssAcquireState = GNSS_ACQUIRE_IDLE;	/* the result is outdated */
+	}
+	return gnssAcquireState;
+}
+
+uint16_t gnssAcquire_getRemainingS(void)
+{
+	uint32_t elapsed_s;
+
+	if(gnssAcquireState != GNSS_ACQUIRE_ACTIVE)
+	{
+		return 0;
+	}
+	elapsed_s = time_elapsed_ms(gnssAcquireStartTick, HAL_GetTick()) / 1000u;
+	return (elapsed_s >= GNSS_ACQUIRE_TIMEOUT_S) ? 0 : (uint16_t)(GNSS_ACQUIRE_TIMEOUT_S - elapsed_s);
+}
+
 static void TimeoutControl(void)
 {
     if(sim_disable_timeouts)
@@ -1970,8 +2078,8 @@ static void TimeoutControl(void)
 					timeout_limit_Surface_in_seconds = settingsGetPointer()->timeoutSurfacemode;
 				}
 				if (timeout_in_seconds >= timeout_limit_Surface_in_seconds) {
-                    if (t7_isTimerRunning(true)) {
-                        // Delay sleep until the timer has elapsed
+                    if (t7_isTimerRunning(true) || gnssAcquire_isActive()) {
+                        // Delay sleep until the timer has elapsed or the GNSS fix session has ended
                         timeout_in_seconds = timeout_limit_Surface_in_seconds - 1;
                     } else {
 					    gotoSleep();
