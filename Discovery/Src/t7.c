@@ -3628,13 +3628,26 @@ static uint8_t t7_getGnssAcquireText(char* pText, uint8_t size)
     {
         case GNSS_ACQUIRE_ACTIVE:
             remaining = gnssAcquire_getRemainingS();
-            length = snprintf(pText, size, "\001\020Fix %u:%02u BACK=stop\n\r", remaining / 60, remaining % 60);
+            if(gnssAcquire_isWaitingForEphemeris())		/* fix OK, waiting for the ephemeris */
+            {
+                length = snprintf(pText, size, "\001\020Fix OK eph %u/%u %u:%02u\n\r", gnssAcquire_getEphemerisCount(), GNSS_ACQUIRE_EPH_MIN_SV, remaining / 60, remaining % 60);
+            }
+            else
+            {
+                length = snprintf(pText, size, "\001\020Fix %u:%02u BACK=stop\n\r", remaining / 60, remaining % 60);
+            }
             break;
-        case GNSS_ACQUIRE_FIX:
-            length = snprintf(pText, size, "\001\026Fix acquired\n\r");
+        case GNSS_ACQUIRE_COMPLETE:
+            length = snprintf(pText, size, "\001\026Fix + ephemeris OK\n\r");
+            break;
+        case GNSS_ACQUIRE_FIX_ONLY:
+            length = snprintf(pText, size, "\001\024Fix, eph %u/%u\n\r", gnssAcquire_getEphemerisCount(), GNSS_ACQUIRE_EPH_MIN_SV);
+            break;
+        case GNSS_ACQUIRE_POORFIX:
+            length = snprintf(pText, size, "\001\024Poor fix only\n\r");
             break;
         case GNSS_ACQUIRE_TIMEOUT:
-            length = snprintf(pText, size, "\001\025Timed out\n\r");
+            length = snprintf(pText, size, "\001\025No fix, timed out\n\r");
             break;
         case GNSS_ACQUIRE_LOWBATTERY:
             length = snprintf(pText, size, "\001\025Low battery\n\r");
