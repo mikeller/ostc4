@@ -3622,12 +3622,21 @@ void t7_tissues(const SDiveState * pState)
 
 
 /* Position of the session line of the position view (progress or result of an acquire GNSS fix session).
- * It is a line of its own (font T24, 28 px high, ink 23 px) in the free band between the signal bars and the last known position,
- * and not the third label line, whose ink overlaps the bars (see t7_showPosition). Heights are counted from the bottom of the frame:
- * - normal display: the bars cover 148..187 px, the ink of the last known position ends at 104 px
- *   => the line starts 32 px above the Y0 of the value window (83), its ink covers 115..137 px: 10 px clearance to both
- * - flipped display: the bars cover 228..267 px, the line keeps the position of the third label line (Y1 = 311, ink 289..311) */
-#define POSITION_SESSION_LINE_OFFSET_Y		(32u)
+ * It is a line of its own (font T24, 28 px high, ink 23 px) at the place of the third label line. Heights are counted from the bottom of the frame:
+ * - normal display: the line starts 52 px above the Y0 of the value window (83), its ink covers 135..157 px: 55 px clearance to the bars
+ *   (bottom edge 213 px), 30 px to the last known position (ink top 104 px) and 24 px to the longitude of a fix (ink bottom 182 px)
+ * - flipped display: Y1 of the label window (311), ink 289..311 px: 49 px clearance to the bars, 17 px to the longitude (ink ends at 271 px) */
+#define POSITION_SESSION_LINE_OFFSET_Y		(52u)
+
+/* Position of the satellite bars of the position view. A bar is a 20 px brush drawn along a 20 px line, so it is 40 px high:
+ * - normal display: start.y = Y0 of the value window (83) + 140 => the bars cover 213..252 px above the bottom of the frame, the ink of the
+ *   satellite count (font T42, value line 1) ends at 272 px: 19 px clearance. The x position gives 327..466 px
+ * - flipped display: start.y = Y1 of the value window (370) - 120 => the bars cover 200..239 px (viewed from the flipped side, the rows
+ *   are counted from the top), the ink of the count ends at 181 px: 18 px clearance. The drawing function mirrors x like in the normal case.
+ *   A previous version used a negative start.y for the flipped display, which only worked because it wrapped around in gfx_brush */
+#define POSITION_BARS_OFFSET_X				(85u)
+#define POSITION_BARS_OFFSET_Y				(140u)
+#define POSITION_BARS_OFFSET_Y_FLIP			(120u)
 
 /* Text of the session line of the position view. Returns the number of characters written */
 static uint8_t t7_getGnssAcquireText(char* pText, uint8_t size)
@@ -3743,20 +3752,18 @@ void t7_showPosition(void)
 
     if(!GNSS_HAS_FIX(&stateUsed->lifeData.gnssData))	/* draw status bars */
     {
-    	 if(!pSettings->FlipDisplay)
-    	 {
-    	    	start.x = t7cY0free.WindowX0 + 85;
-    	    	stop.x = start.x;
-    	    	start.y = t7cY0free.WindowY0 + 75;
-    	    	stop.y = start.y + 20;
-    	 }
-    	 else
-    	 {
-			start.x = t7cY0free.WindowX0 - 50;
-			stop.x = start.x;
-			start.y = t7cY0free.WindowY0 - 75;
-			stop.y = start.y - 20;
-    	 }
+    	/* the x position is the same for both orientations: the drawing functions mirror it for the flipped display */
+    	start.x = t7cY0free.WindowX0 + POSITION_BARS_OFFSET_X;
+    	stop.x = start.x;
+    	if(!pSettings->FlipDisplay)
+    	{
+    		start.y = t7cY0free.WindowY0 + POSITION_BARS_OFFSET_Y;
+    	}
+    	else
+    	{
+    		start.y = t7cY0free.WindowY1 - POSITION_BARS_OFFSET_Y_FLIP;
+    	}
+    	stop.y = start.y + 20;
 
     	while((gnssAlive) && (index < stateUsed->lifeData.gnssData.numSat) && (index < 4))	/* no bars for outdated data */
     	{
