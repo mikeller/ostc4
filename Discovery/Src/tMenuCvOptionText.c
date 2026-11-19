@@ -34,7 +34,6 @@
 #include "t3.h"
 #include "t7.h"
 #include "data_exchange_main.h"
-#include "base.h"
 #include "ostc.h"
 
 /* Private function prototypes -----------------------------------------------*/
@@ -254,21 +253,6 @@ uint8_t tMCvOptText_refreshGNSS(char* pText)
 }
 
 
-uint8_t tMCvOptText_refreshGNSSAcquire(char* pText)
-{
-	/* text literals like the other GNSS menus and views */
-	if(gnssAcquire_isActive())
-	{
-		snprintf(pText, 21, "Acquire fix\t\026Active\020");
-	}
-	else
-	{
-		snprintf(pText, 21, "Acquire fix");
-	}
-	return strlen(pText);
-}
-
-
 uint8_t tMCvOptText_BuildDynamicContentList()
 {
 	uint8_t cvOptIndex = 0;
@@ -382,12 +366,6 @@ uint8_t tMCvOptText_BuildDynamicContentList()
 			case CVOPT_GNSS:		if((SensorActive[SENSOR_GNSS]) || (isInternalGnssAvailable()))	/* the internal receiver is not in the sensor map unless a sensor detection was run */
 									{
 										refreshFctPointerTable[activeLines] = tMCvOptText_refreshGNSS;
-										CvOptAvailable = 1;
-									}
-				break;
-			case CVOPT_GNSS_Acquire: if((isGnssAvailable()) && (!t7_customview_disabled(CVIEW_Position)))	/* only the position view and the receiver are needed, not the sensor map */
-									{
-										refreshFctPointerTable[activeLines] = tMCvOptText_refreshGNSSAcquire;
 										CvOptAvailable = 1;
 									}
 				break;

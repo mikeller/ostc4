@@ -36,7 +36,6 @@
 #include "ostc.h"
 #include "tMenuEdit.h"
 #include "tHome.h"
-#include "base.h"
 
 #include "cv_heartbeat.h"
 #include "logbook_miniLive.h"
@@ -49,7 +48,6 @@ static void openEdit_Timer(void);
 void openEdit_Compass(void);
 static void openEdit_Cave(void);
 static void openEdit_GNSS(void);
-static void openEdit_GNSSAcquire(void);
 /* openEdit_CompassStyle is non-static (declared in tMenuEditCvOption.h) so the
    dive-mode Xtra menu can open the Compass Style page during a dive. */
 
@@ -101,8 +99,6 @@ void tMCvOption_SetOpenFnct(uint8_t cvOptId, uint8_t index)
 			case CVOPT_Cave: openFctPointerTable[index] = openEdit_Cave;
 				break;
 			case CVOPT_GNSS: openFctPointerTable[index] = openEdit_GNSS;
-				break;
-			case CVOPT_GNSS_Acquire: openFctPointerTable[index] = openEdit_GNSSAcquire;
 				break;
 			default:
 				break;
@@ -403,20 +399,6 @@ static void update_CoordLineContent(const SGnssCoord* pCoord, uint32_t lineID)
 	 postComma[1] = (pCoord->fLon - preComma[1]) * 100000;  /* five post comma digits */
 
 	 tMenuEdit_newInput(lineID, preComma[0], postComma[0], preComma[1], postComma[1]);
-}
-
-/* No edit page: the item starts the acquire GNSS fix session (or stops a running one) and returns to the home screen which shows the position view */
-static void openEdit_GNSSAcquire(void)
-{
-    if(gnssAcquire_isActive())
-    {
-        gnssAcquire_cancel();
-    }
-    else
-    {
-        gnssAcquire_start();
-    }
-    set_globalState_tHome();
 }
 
 static void openEdit_GNSS(void)
