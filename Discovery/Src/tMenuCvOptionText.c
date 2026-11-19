@@ -385,7 +385,7 @@ uint8_t tMCvOptText_BuildDynamicContentList()
 										CvOptAvailable = 1;
 									}
 				break;
-			case CVOPT_GNSS_Acquire: if((SensorActive[SENSOR_GNSS]) && (isGnssAvailable()) && (!t7_customview_disabled(CVIEW_Position)))
+			case CVOPT_GNSS_Acquire: if((isGnssAvailable()) && (!t7_customview_disabled(CVIEW_Position)))	/* only the position view and the receiver are needed, not the sensor map */
 									{
 										refreshFctPointerTable[activeLines] = tMCvOptText_refreshGNSSAcquire;
 										CvOptAvailable = 1;
