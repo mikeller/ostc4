@@ -3644,13 +3644,14 @@ void t7_showPosition(void)
     if(!GNSS_HAS_FIX(&stateUsed->lifeData.gnssData))
     {
     	textpointer += snprintf(&text[textpointer],50,"\001Satellites\n\r");
+    	/* steady indication: green while the receiver answers (a valid frame within the timeout of the RTE), red if it does not */
     	if(stateUsed->lifeData.gnssData.alive & GNSS_ALIVE_STATE_ALIVE)
     	{
-    		textpointer += snprintf(&text[textpointer],50,"\001\020Status\n\r");
+    		textpointer += snprintf(&text[textpointer],50,"\001\026Status\n\r");
     	}
     	else
     	{
-    		textpointer += snprintf(&text[textpointer],50,"\001\021Status\n\r");
+    		textpointer += snprintf(&text[textpointer],50,"\001\025Status\n\r");
     	}
     }
     else
