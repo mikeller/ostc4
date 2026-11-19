@@ -368,6 +368,10 @@ void uartGnss_ProcessData(uint8_t data)
 										}
 										else
 										{
+											if((data == 0x00) && (GNSS_Handle.nakCount < 255))		/* UBX-ACK-NAK: the receiver rejected a command, only counted */
+											{
+												GNSS_Handle.nakCount++;
+											}
 											rxState = GNSSRX_DETECT_HEADER_0;
 										}
 			break;
