@@ -208,6 +208,8 @@ void UART6_HandleUART()
 			GNSS_Handle.wakeSent = 0;
 			GNSS_Handle.wakeTries = 0;
 			GNSS_Handle.wakeFailed = 0;
+			GNSS_Handle.pvtParsed = 0;		/* the power save state is not known until the next UBX-NAV-PVT */
+			GNSS_Handle.psmZeroValid = 0;
 			memset(GNSS_Handle.pollSent, 0, sizeof(GNSS_Handle.pollSent));		/* the poll counters count since the wake up */
 			memset(GNSS_Handle.pollAnswered, 0, sizeof(GNSS_Handle.pollAnswered));
 			lastRequestTick = tick;

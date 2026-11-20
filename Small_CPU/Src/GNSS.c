@@ -69,6 +69,7 @@ void GNSS_Init(GNSS_StateHandle *GNSS, UART_HandleTypeDef *huart) {
 	GNSS->timeFlags = 0;
 	GNSS->numSvUsedPvt = 0;
 	GNSS->psmState = 0;
+	GNSS->pvtParsed = 0;
 	/* the error counters are kept: they count since the RTE started */
 	GNSS->monHwSeen = 0;
 	GNSS->monHwValid = 0;
@@ -113,6 +114,7 @@ void GNSS_GetDebugRecord(const GNSS_StateHandle *GNSS, uint8_t index, uint8_t ag
 	const SGnssDebugSat* pSat;
 	uint32_t pDop_tenth;
 	uint32_t monHwAge_s;
+	uint32_t psmZeroAge_s;
 
 	memset(rec, 0, GNSS_DEBUG_REC_SIZE);
 	if(index >= GNSS_DEBUG_REC_CNT)
@@ -133,7 +135,7 @@ void GNSS_GetDebugRecord(const GNSS_StateHandle *GNSS, uint8_t index, uint8_t ag
 		case GNSS_DEBUG_REC_SUMMARY_B:
 			rec[1] = GNSS->timeFlags;
 			rec[2] = GNSS->numSvUsedPvt;
-			rec[3] = GNSS->psmState;
+			rec[3] = GNSS->pvtParsed ? GNSS->psmState : GNSS_PSM_UNKNOWN;
 			rec[4] = GNSS->uartErrors;
 			rec[5] = GNSS->nakCount;
 			break;
@@ -154,6 +156,27 @@ void GNSS_GetDebugRecord(const GNSS_StateHandle *GNSS, uint8_t index, uint8_t ag
 			rec[3] = (monHwAge_s > 254u) ? 255u : (uint8_t)monHwAge_s;
 			rec[4] = GNSS->monHwLength;
 			rec[5] = (GNSS->monHwValid ? 0x01u : 0) | (GNSS->identValid ? 0x02u : 0) | (uint8_t)(GNSS_Limit(GNSS->monVerRequests, 15) << 4);
+			break;
+		case GNSS_DEBUG_REC_POWER:
+			rec[1] = GNSS->cfgPmsSetup;
+			rec[2] = GNSS->cfgGnssMask;
+			rec[3] = GNSS->cfgDynModel;
+			psmZeroAge_s = GNSS->psmZeroValid ? (time_elapsed_ms(GNSS->psmZeroTick, HAL_GetTick()) / 1000u) : 255u;
+			rec[4] = (psmZeroAge_s > 254u) ? 255u : (uint8_t)psmZeroAge_s;
+			rec[5] = (GNSS->cfgPmsValid ? 0x01u : 0) | (GNSS->cfgGnssValid ? 0x02u : 0) | (GNSS->cfgNav5Valid ? 0x04u : 0) | (GNSS->wakeFailed ? 0x08u : 0)
+					| (GNSS->verifyGaveUp ? 0x10u : 0) | (GNSS->psmZeroValid ? 0x40u : 0);
+			break;
+		case GNSS_DEBUG_REC_POLL_A:
+			rec[1] = GNSS->wakeTries;
+			rec[2] = GNSS->verifyTries;
+			rec[3] = GNSS->pollSent[GNSS_POLL_PVT];
+			rec[4] = GNSS->pollAnswered[GNSS_POLL_PVT];
+			rec[5] = GNSS->pollSent[GNSS_POLL_SAT];
+			break;
+		case GNSS_DEBUG_REC_POLL_B:
+			rec[1] = GNSS->pollAnswered[GNSS_POLL_SAT];
+			rec[2] = GNSS->pollSent[GNSS_POLL_MONHW];
+			rec[3] = GNSS->pollAnswered[GNSS_POLL_MONHW];
 			break;
 		case GNSS_DEBUG_REC_TEXT:
 			if(textChunk >= GNSS_IDENT_CHUNKS)
@@ -216,6 +239,7 @@ void GNSS_ParsePVTData(GNSS_StateHandle *GNSS) {
 	GNSS->timeFlags = (GNSS_Handle.uartWorkingBuffer[17] & 0x07u) | ((GNSS_Handle.uartWorkingBuffer[28] >> 2) & 0x38u);	/* valid: validDate, validTime, fullyResolved; flags2 bits 5..7: confirmedAvai, confirmedDate, confirmedTime */
 	GNSS->numSvUsedPvt = GNSS_Handle.uartWorkingBuffer[29];
 	GNSS->psmState = (GNSS_Handle.uartWorkingBuffer[27] >> 2) & 0x07u;	/* flags bits 2..4 */
+	GNSS->pvtParsed = 1;
 	if((GNSS_Handle.uartWorkingBuffer[4] + (GNSS_Handle.uartWorkingBuffer[5] << 8)) >= 78)	/* the frame contains the pDOP */
 	{
 		GNSS->pDop = GNSS_Handle.uartWorkingBuffer[82] | (GNSS_Handle.uartWorkingBuffer[83] << 8);

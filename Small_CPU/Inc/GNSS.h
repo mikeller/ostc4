@@ -147,6 +147,7 @@ typedef struct
 	uint8_t timeFlags;			/* valid flags and confirmed flags of the last UBX-NAV-PVT, see the debug record */
 	uint8_t numSvUsedPvt;		/* numSV of the last UBX-NAV-PVT */
 	uint8_t psmState;			/* psmState of the last UBX-NAV-PVT */
+	uint8_t pvtParsed;			/* a UBX-NAV-PVT was parsed since the receiver was initialized or woken: psmState is valid */
 	uint8_t uartErrors;			/* UART errors of the receiver port since the RTE started (saturating) */
 	uint8_t nakCount;			/* UBX-ACK-NAK received since the RTE started (saturating) */
 
