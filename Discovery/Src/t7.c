@@ -103,10 +103,12 @@ static const RoseConfig t7_rose_cfg = {
 
 void t7_refresh_surface(void);
 void t7_refresh_surface_debugmode(void);
-void t7_refresh_gnss_debug(void);
 static uint8_t t7_getGnssPowerSaveState(void);
+#ifdef HAVE_DEBUG_VIEW
+void t7_refresh_gnss_debug(void);
 void t7_refresh_gnss_hardware(void);
 void t7_refresh_gnss_power(void);
+#endif
 void t7_refresh_divemode(void);
 void t7_refresh_sleep_design_fun(void);
 void t7_refresh_divemode_userselected_left_lower_corner(void);
@@ -152,7 +154,9 @@ GFX_DrawCfgWindow	t7cH, t7cC, t7cW, t7cY0free;
 GFX_DrawCfgWindow	t7surfaceL, t7surfaceR;
 
 uint8_t selection_customview = LLC_Temperature;
+#ifdef HAVE_DEBUG_VIEW
 static uint8_t gnssDebugPage = 0;			/* the debug page of the position view is shown instead of the home screen: 0 none, 1 receiver values, 2 receiver hardware, 3 power state */
+#endif
 
 uint8_t updateNecessary = 0;
 
@@ -663,13 +667,16 @@ void t7_refresh(void)
         if(status.page == PageDive)
             set_globalState(StS);
 
+#ifdef HAVE_DEBUG_VIEW
         if(gnssDebugPage && (selection_customview != CVIEW_Position))
         {
             gnssDebugPage = 0;		/* the view was left in another way than by the button */
         }
+#endif
 
         if(settingsGetPointer()->showDebugInfo)
             t7_refresh_surface_debugmode();
+#ifdef HAVE_DEBUG_VIEW
         else if(t7_isGnssDebugPageShown())
         {
             if(gnssDebugPage == 3)
@@ -679,6 +686,7 @@ void t7_refresh(void)
             else
                 t7_refresh_gnss_debug();
         }
+#endif
         else
             t7_refresh_surface();
     }
@@ -3880,6 +3888,19 @@ void t7_showPosition(void)
     	t7cY0free.WindowNumberOfTextLines = sessionLines;
     }
 }
+/* The debug pages of the receiver are only built with the debug view (HAVE_DEBUG_VIEW of configuration.h); without it ENTER is not used by the position view */
+#ifndef HAVE_DEBUG_VIEW
+bool t7_isGnssDebugPageShown(void)
+{
+    return false;
+}
+
+bool t7_handleGnssDebugPageAction(uint8_t action)
+{
+    (void)action;
+    return false;
+}
+#else
 bool t7_isGnssDebugPageShown(void)
 {
     return gnssDebugPage && (selection_customview == CVIEW_Position) && (stateUsed->mode == MODE_SURFACE);
@@ -4481,6 +4502,8 @@ void t7_refresh_gnss_power(void)
 
     t7_gnssDebugWrite(GNSSHW_X, GNSSHW_X_END, GNSSDBG_ROW0_Y + (row + 1) * GNSSDBG_ROW_STEP, CLUT_Font020, "Polls: answered/sent since the wake up.");
 }
+
+#endif /* HAVE_DEBUG_VIEW */
 
 void t7_SummaryOfLeftCorner(void)
 {
