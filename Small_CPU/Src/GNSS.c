@@ -74,6 +74,11 @@ void GNSS_Init(GNSS_StateHandle *GNSS, UART_HandleTypeDef *huart) {
 	GNSS->monHwValid = 0;
 	GNSS->monHwLength = 0;
 	GNSS->monVerRequests = 0;
+	GNSS->verifyBad = 0;
+	GNSS->verifyResend = 0;
+	GNSS->verifyTries = 0;
+	GNSS->verifyGaveUp = 0;
+	GNSS->psmZeroValid = 0;
 	GNSS->monStartup = 2;		/* the first two poll slots after the start are UBX-MON-VER and UBX-MON-HW, the receiver identification is kept: it does not change */
 }
 
