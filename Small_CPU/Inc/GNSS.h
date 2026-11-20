@@ -65,6 +65,12 @@ union i_Long
 #define GNSS_MON_POLL_INTERVAL		(6u)
 #define GNSS_MONVER_MAX_REQUESTS	(10u)	/* UBX-MON-VER is requested at most this many times per initialization of the receiver */
 
+/* Power up of the receiver after it was in power save mode (see uartProtocol_GNSS.c): wake up bytes, time for the receiver to wake (the receiver description
+ * recommends about half a second), full power command; without acknowledge or with a rejection the sequence is repeated */
+#define GNSS_WAKE_WAIT_MS			(500u)
+#define GNSS_PWRUP_ACK_TIMEOUT_MS	(1000u)
+#define GNSS_WAKE_MAX_RETRIES		(3u)
+
 #define GNSS_POS_MAX_AGE_S		(2u * 3600u)	/* a position which was received earlier is not reported as valid */
 
 /* The receiver is reported as alive (GNSS_ALIVE_STATE_ALIVE) as long as a valid frame was received not longer ago than this.
@@ -136,6 +142,15 @@ typedef struct
 	uint8_t identValid;			/* UBX-MON-VER was received, ident contains its text */
 	uint8_t monVerRequests;		/* number of UBX-MON-VER requests since the receiver was (re)initialized, limited to GNSS_MONVER_MAX_REQUESTS */
 	uint8_t monStartup;			/* number of poll slots after the initialization which are used for UBX-MON-HW / UBX-MON-VER without waiting */
+
+	/* switching the receiver to full power (initialization, wake up after sleep or dive), see the comment of the state machine in uartProtocol_GNSS.c */
+	uint8_t pwrupWake;			/* the power up follows a wake up (0xFF bytes) of a receiver in power save mode */
+	uint8_t pwrupSent;			/* the full power command of the current attempt was transmitted */
+	uint8_t pwrupNak;			/* the receiver rejected the command (UBX-ACK-NAK) */
+	uint32_t pwrupSendTick;		/* HAL tick at which the full power command was transmitted */
+	uint8_t wakeSent;			/* the wake up bytes of the current attempt were transmitted */
+	uint8_t wakeTries;			/* repetitions of the power up sequence in the current power up (0 .. GNSS_WAKE_MAX_RETRIES) */
+	uint8_t wakeFailed;			/* the power up got no acknowledge after GNSS_WAKE_MAX_RETRIES repetitions */
 	uint8_t ident[GNSS_IDENT_SIZE];	/* identification text, see data_exchange.h */
 
 	uint8_t alive;
