@@ -182,6 +182,8 @@ void UART6_HandleUART()
 	static uint32_t TriggerTick = 0;
 	static uint16_t timeToTrigger = 0;
 	static uint32_t wakeTick = 0;
+	static uint32_t txWaitTick = 0;
+	static uint8_t waitingForTx = 0;
 	uint32_t tick =  HAL_GetTick();
 
 	uartGnssStatus_t gnssState = uartGnss_GetState();
@@ -225,6 +227,11 @@ void UART6_HandleUART()
 			}
 			else if(!GNSS_Handle.wakeSent)
 			{
+				if(!waitingForTx)
+				{
+					waitingForTx = 1;
+					txWaitTick = tick;
+				}
 				if(UART_isTxIdle(&Uart6Ctrl))		/* the buffer of a transmission which is still running is not overwritten */
 				{
 					txBufferUart6[0] = 0xFF;
@@ -233,7 +240,15 @@ void UART6_HandleUART()
 					{
 						GNSS_Handle.wakeSent = 1;
 						wakeTick = tick;
+						waitingForTx = 0;
 					}
+				}
+				else if(time_elapsed_ms(txWaitTick, tick) > GNSS_WAKE_TX_TIMEOUT_MS)		/* the transmitter does not get idle: do not wait for ever */
+				{
+					waitingForTx = 0;
+					GNSS_Handle.wakeFailed = 1;
+					gnssState = UART_GNSS_IDLE;
+					uartGnss_SetState(gnssState);
 				}
 			}
 			else if(time_elapsed_ms(wakeTick, tick) >= GNSS_WAKE_WAIT_MS)		/* the receiver is ready for the command */

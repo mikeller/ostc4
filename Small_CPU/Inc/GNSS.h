@@ -76,6 +76,7 @@ union i_Long
 #define GNSS_WAKE_WAIT_MS			(500u)
 #define GNSS_PWRUP_ACK_TIMEOUT_MS	(1000u)
 #define GNSS_WAKE_MAX_RETRIES		(3u)
+#define GNSS_WAKE_TX_TIMEOUT_MS		(3000u)	/* the wake up bytes cannot be sent for this long because the transmitter is busy: give up */
 
 /* Check of the power save state: the receiver is meant to run at full power while the unit is awake. If GNSS_VERIFY_PVT_COUNT UBX-NAV-PVT in a row (about 7 s)
  * report a power save state, or no valid frame arrived for GNSS_FRAMES_STOPPED_MS, the full power command is sent again (with the wake up bytes in the second
