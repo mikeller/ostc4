@@ -111,12 +111,14 @@ uint8_t UART_Gnss_SendCmd(uint8_t GnssCmd)
 		case GNSSCMD_GET_CFGNAV5_DATA: pData = getCfgNav5;
 									  txLength = sizeof(getCfgNav5) / sizeof(uint8_t);
 			break;
+#ifdef GNSS_DEBUG_POLLS
 		case GNSSCMD_GET_CFGANT_DATA: pData = getCfgAnt;
 									  txLength = sizeof(getCfgAnt) / sizeof(uint8_t);
 			break;
 		case GNSSCMD_GET_CFGITFM_DATA: pData = getCfgItfm;
 									  txLength = sizeof(getCfgItfm) / sizeof(uint8_t);
 			break;
+#endif
 		case GNSSCMD_GET_MONVER_DATA: pData = getMonVer;
 									  txLength = sizeof(getMonVer) / sizeof(uint8_t);
 			break;
