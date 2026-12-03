@@ -100,7 +100,17 @@ typedef struct {
 } SBnoProbeResult;
 
 typedef struct {
+	uint8_t state;							/* BNO_SCAN_* */
+	uint8_t next;							/* index of the next address to probe, the number of addresses probed */
+	uint8_t count;							/* addresses which acknowledged */
+	uint8_t faultAddress;					/* 7 bit address at which the bus fault was seen, 0: none */
+	uint8_t bitmap[BNO_SCAN_BITMAP_SIZE];	/* bit n: the address BNO_SCAN_FIRST_ADDR + n acknowledged */
+} SBnoScan;
+
+typedef struct {
 	SBnoProbeResult r;
+	SBnoScan scan;
+	uint8_t scanGeneration;					/* counts the probes, so that the main CPU can tell the bitmap of a new probe from the one before */
 	uint8_t reportActive;					/* the records are sent */
 	uint8_t nextRecord;
 	uint8_t armed;							/* a request starts a probe */
@@ -290,6 +300,22 @@ static void bnoProbe_publish(void)
 	case BNO_REC_FIRST_C:
 		bnoProbe_rawRecord(rec, r->firstRaw, r->firstKind, r->firstRead, bnoProbe.nextRecord - BNO_REC_FIRST_A);
 		break;
+	case BNO_REC_SCAN_SUMMARY:
+		rec[1] = bnoProbe.scan.state;
+		rec[2] = bnoProbe.scan.count;
+		rec[3] = bnoProbe.scan.next;
+		rec[4] = bnoProbe.scanGeneration;
+		rec[5] = bnoProbe.scan.faultAddress;
+		break;
+	case BNO_REC_SCAN_A:
+		memcpy(&rec[1], &bnoProbe.scan.bitmap[0], 5);
+		break;
+	case BNO_REC_SCAN_B:
+		memcpy(&rec[1], &bnoProbe.scan.bitmap[5], 5);
+		break;
+	case BNO_REC_SCAN_C:
+		memcpy(&rec[1], &bnoProbe.scan.bitmap[10], 4);
+		break;
 	default:
 		bnoProbe_rawRecord(rec, r->lastRaw, r->lastKind, r->lastRead, bnoProbe.nextRecord - BNO_REC_LAST_A);
 		break;
@@ -375,6 +401,8 @@ void BnoProbe_Request(void)
 
 	if (GPIO_GetVersion() == 0 || global.I2C_SystemStatus != HAL_OK) {
 		memset(&bnoProbe.r, 0, sizeof(bnoProbe.r));		/* the result of an earlier probe is not shown with this one */
+		memset(&bnoProbe.scan, 0, sizeof(bnoProbe.scan));
+		bnoProbe.scanGeneration++;
 		bnoProbe.r.result = BNO_RESULT_NOT_ALLOWED;
 		bnoProbe.nextRecord = 0;
 		bnoProbe.reportActive = 1;
@@ -382,6 +410,8 @@ void BnoProbe_Request(void)
 	}
 
 	memset(&bnoProbe.r, 0, sizeof(bnoProbe.r));
+	memset(&bnoProbe.scan, 0, sizeof(bnoProbe.scan));
+	bnoProbe.scanGeneration++;
 	bnoProbe.r.state = BNO_ST_ADDR_4A;
 	bnoProbe.r.result = BNO_RESULT_RUNNING;
 	bnoProbe.nextRecord = 0;				/* the next record is the summary, it tells the main CPU that a new probe started */

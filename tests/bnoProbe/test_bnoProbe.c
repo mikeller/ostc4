@@ -957,6 +957,180 @@ static void t_records(void)
 	CHECK_EQ(offsetof(SDataExchangeSlaveToMaster, bnoProbe_A), 22);
 }
 
+/* a record as the RTE sends it */
+static void make_record(uint8_t rec[BNO_PROBE_REC_SIZE], uint8_t index, uint8_t b1, uint8_t b2, uint8_t b3, uint8_t b4, uint8_t b5)
+{
+	rec[0] = index;
+	rec[1] = b1;
+	rec[2] = b2;
+	rec[3] = b3;
+	rec[4] = b4;
+	rec[5] = b5;
+	BnoProbeRecord_Seal(rec);
+}
+
+static void make_scan_records(uint8_t rec[4][BNO_PROBE_REC_SIZE], uint8_t state, uint8_t count, uint8_t probed, uint8_t generation, uint8_t fault, const uint8_t bitmap[BNO_SCAN_BITMAP_SIZE])
+{
+	make_record(rec[0], BNO_REC_SCAN_SUMMARY, state, count, probed, generation, fault);
+	make_record(rec[1], BNO_REC_SCAN_A, bitmap[0], bitmap[1], bitmap[2], bitmap[3], bitmap[4]);
+	make_record(rec[2], BNO_REC_SCAN_B, bitmap[5], bitmap[6], bitmap[7], bitmap[8], bitmap[9]);
+	make_record(rec[3], BNO_REC_SCAN_C, bitmap[10], bitmap[11], bitmap[12], bitmap[13], 0);
+}
+
+static void t_scan_records(void)
+{
+	SBnoProbeInfo info;
+	SBnoProbeInfo before;
+	uint8_t rec[4][BNO_PROBE_REC_SIZE];
+	uint8_t bitmap[BNO_SCAN_BITMAP_SIZE];
+	uint8_t other[BNO_SCAN_BITMAP_SIZE];
+
+	setup("scan records: the bitmap of 112 addresses in 3 records, the summary in a fourth");
+	CHECK_EQ(BNO_SCAN_ADDR_CNT, BNO_SCAN_LAST_ADDR - BNO_SCAN_FIRST_ADDR + 1);
+	CHECK_EQ(BNO_SCAN_BITMAP_SIZE * 8, BNO_SCAN_ADDR_CNT);
+	CHECK(BNO_REC_CNT <= 16);					/* the index is 4 bits */
+
+	/* every address is its own bit, and the transport keeps it */
+	for (unsigned address = BNO_SCAN_FIRST_ADDR; address <= BNO_SCAN_LAST_ADDR; address++) {
+		memset(bitmap, 0, sizeof(bitmap));
+		BnoScan_SetBit(bitmap, address);
+		for (unsigned other_address = 0; other_address < 128; other_address++)
+			CHECK_EQ(BnoScan_GetBit(bitmap, other_address), other_address == address);
+		memset(&info, 0, sizeof(info));
+		make_scan_records(rec, BNO_SCAN_DONE, 1, 112, 7, 0, bitmap);
+		for (unsigned i = 0; i < 4; i++)
+			BnoProbeInfo_Collect(&info, rec[i]);
+		CHECK_EQ(info.recordsSeen & BNO_SCAN_RECORDS_SEEN, BNO_SCAN_RECORDS_SEEN);
+		CHECK(memcmp(info.scanBitmap, bitmap, sizeof(bitmap)) == 0);
+	}
+	/* the reserved addresses have no bit */
+	memset(bitmap, 0, sizeof(bitmap));
+	for (unsigned address = 0; address < 8; address++)
+		BnoScan_SetBit(bitmap, address);
+	for (unsigned address = 0x78; address < 256; address++)
+		BnoScan_SetBit(bitmap, address);
+	for (unsigned i = 0; i < sizeof(bitmap); i++)
+		CHECK_EQ(bitmap[i], 0);
+
+	memset(bitmap, 0, sizeof(bitmap));
+	for (unsigned i = 0; i < sizeof(bitmap); i++)
+		bitmap[i] = (uint8_t)(0xA5 + 17 * i);
+	memset(&info, 0, sizeof(info));
+	make_scan_records(rec, BNO_SCAN_ABORTED, 42, 77, 9, 0x5C, bitmap);
+	for (unsigned i = 0; i < 4; i++)
+		BnoProbeInfo_Collect(&info, rec[i]);
+	CHECK_EQ(info.scanState, BNO_SCAN_ABORTED);
+	CHECK_EQ(info.scanCount, 42);
+	CHECK_EQ(info.scanProbed, 77);
+	CHECK_EQ(info.scanGeneration, 9);
+	CHECK_EQ(info.scanFaultAddress, 0x5C);
+	CHECK(memcmp(info.scanBitmap, bitmap, sizeof(bitmap)) == 0);
+	CHECK_EQ(info.result, 0);					/* the BNO08x part of the info is not touched */
+	CHECK_EQ(info.partNumber, 0);
+
+	/* a record which was read while the RTE wrote it is ignored, whatever bit changed */
+	before = info;
+	for (unsigned r = 0; r < 4; r++) {
+		for (unsigned byte = 0; byte < BNO_PROBE_REC_SIZE; byte++) {
+			for (unsigned bit = 0; bit < 8; bit++) {
+				uint8_t bad[BNO_PROBE_REC_SIZE];
+
+				memcpy(bad, rec[r], sizeof(bad));
+				bad[byte] ^= (uint8_t)(1u << bit);
+				CHECK(!BnoProbeRecord_IsValid(bad));
+				BnoProbeInfo_Collect(&info, bad);
+				CHECK(memcmp(&info, &before, sizeof(info)) == 0);
+			}
+		}
+	}
+
+	/* the same records again do no harm, and the records of the next scan replace the bitmap. A new generation removes the bitmap of the one before at once */
+	for (unsigned i = 0; i < 4; i++)
+		BnoProbeInfo_Collect(&info, rec[i]);
+	CHECK(memcmp(&info, &before, sizeof(info)) == 0);
+	memset(other, 0, sizeof(other));
+	other[0] = 0x01;
+	make_scan_records(rec, BNO_SCAN_RUNNING, 1, 2, 10, 0, other);
+	BnoProbeInfo_Collect(&info, rec[0]);
+	CHECK_EQ(info.scanGeneration, 10);
+	CHECK_EQ(info.scanState, BNO_SCAN_RUNNING);
+	for (unsigned i = 0; i < sizeof(bitmap); i++)
+		CHECK_EQ(info.scanBitmap[i], 0);
+	CHECK_EQ(info.recordsSeen & BNO_SCAN_RECORDS_SEEN, 1u << BNO_REC_SCAN_SUMMARY);	/* the bitmap is not complete until its records arrive */
+	for (unsigned i = 1; i < 4; i++)
+		BnoProbeInfo_Collect(&info, rec[i]);
+	CHECK_EQ(info.recordsSeen & BNO_SCAN_RECORDS_SEEN, BNO_SCAN_RECORDS_SEEN);
+	CHECK_EQ(info.scanBitmap[0], 1);
+	CHECK_EQ(info.scanBitmap[1], 0);
+
+	/* the generation wraps around like the counter of the RTE */
+	make_scan_records(rec, BNO_SCAN_DONE, 0, 112, 0, 0, other);
+	BnoProbeInfo_Collect(&info, rec[0]);
+	CHECK_EQ(info.scanGeneration, 0);
+	CHECK_EQ(info.scanBitmap[0], 0);
+
+	/* the summary of a new probe of the BNO08x removes the scan too */
+	make_scan_records(rec, BNO_SCAN_DONE, 5, 112, 3, 0, bitmap);
+	for (unsigned i = 0; i < 4; i++)
+		BnoProbeInfo_Collect(&info, rec[i]);
+	make_record(rec[0], BNO_REC_SUMMARY, BNO_RESULT_RUNNING, 0, 0, 0, 0);
+	BnoProbeInfo_Collect(&info, rec[0]);
+	CHECK_EQ(info.scanState, BNO_SCAN_NONE);
+	CHECK_EQ(info.scanCount, 0);
+	CHECK_EQ(info.scanGeneration, 0);
+	CHECK_EQ(info.scanBitmap[1], 0);
+	CHECK_EQ(info.recordsSeen, 1);
+}
+
+static void t_scan_generation(void)
+{
+	setup("the generation of the scan counts the probes, also the refused ones, and the records of the RTE carry it");
+	run_probe();
+	settle_records();
+	CHECK_EQ(mainInfo.scanGeneration, 1);
+	CHECK_EQ(mainInfo.scanState, BNO_SCAN_NONE);	/* nothing scans yet */
+	CHECK((mainInfo.recordsSeen & BNO_SCAN_RECORDS_SEEN) == BNO_SCAN_RECORDS_SEEN);
+	mock_advance(5000);
+	run_probe();
+	settle_records();
+	CHECK_EQ(mainInfo.scanGeneration, 2);
+	global.I2C_SystemStatus = HAL_ERROR;
+	mock_advance(5000);
+	request();
+	settle_records();
+	CHECK_EQ(mainInfo.result, BNO_RESULT_NOT_ALLOWED);
+	CHECK_EQ(mainInfo.scanGeneration, 3);
+	CHECK_EQ(mainInfo.scanState, BNO_SCAN_NONE);
+
+	setup("the generation wraps around");
+	bnoProbe.scanGeneration = 255;
+	run_probe();
+	settle_records();
+	CHECK_EQ(mainInfo.scanGeneration, 0);
+}
+
+static void t_scan_guess(void)
+{
+	setup("scan: the device names of the table are guesses of the address table of the RTE, unknown addresses have none");
+	CHECK_EQ(BnoScan_GuessName(DEVICE_ACCELARATOR_303AGR >> 1) != 0, 1);
+	CHECK(strcmp(BnoScan_GuessName(DEVICE_ACCELARATOR_303AGR >> 1), "acc") == 0);
+	CHECK(strcmp(BnoScan_GuessName(DEVICE_ACCELARATOR_MMA8452Q >> 1), "acc") == 0);
+	CHECK(strcmp(BnoScan_GuessName(DEVICE_COMPASS_303D >> 1), "mag") == 0);
+	CHECK(strcmp(BnoScan_GuessName(DEVICE_COMPASS_303AGR >> 1), "mag") == 0);
+	CHECK(strcmp(BnoScan_GuessName(DEVICE_COMPASS_HMC5883L >> 1), "mag") == 0);
+	CHECK(strcmp(BnoScan_GuessName(DEVICE_BATTERYGAUGE >> 1), "gau") == 0);
+	CHECK(strcmp(BnoScan_GuessName(DEVICE_EXTERNAL_ADC >> 1), "adc") == 0);
+	CHECK(strcmp(BnoScan_GuessName(DEVICE_PRESSURE_MS5837 >> 1), "prs") == 0);
+	CHECK(strcmp(BnoScan_GuessName(DEVICE_PRESSURE_MS5803 >> 1), "prs") == 0);
+	CHECK(strcmp(BnoScan_GuessName(BNO_PROBE_HALADDR_4A >> 1), "bno") == 0);
+	CHECK(strcmp(BnoScan_GuessName(BNO_PROBE_HALADDR_4B >> 1), "bno") == 0);
+	for (unsigned address = 0; address < 256; address++) {
+		int inTable = address == 0x19 || address == 0x1C || address == 0x1E || address == 0x4A || address == 0x4B || address == 0x64 || address == 0x68 || address == 0x76 || address == 0x77;
+
+		CHECK_EQ(BnoScan_GuessName(address) != 0, inTable);
+	}
+}
+
 static void t_step_time(void)
 {
 	setup("the longest step of a probe with the product ID");
@@ -1054,6 +1228,9 @@ int main(void)
 	t_not_allowed();
 	t_two_probes();
 	t_records();
+	t_scan_records();
+	t_scan_generation();
+	t_scan_guess();
 	t_step_time();
 	t_helpers_alone();
 
