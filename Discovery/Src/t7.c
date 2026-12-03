@@ -102,6 +102,9 @@ static const RoseConfig t7_rose_cfg = {
 
 void t7_refresh_surface(void);
 void t7_refresh_surface_debugmode(void);
+#ifdef HAVE_DEBUG_VIEW
+static void t7_showBnoProbe(void);
+#endif
 void t7_refresh_divemode(void);
 void t7_refresh_sleep_design_fun(void);
 void t7_refresh_divemode_userselected_left_lower_corner(void);
@@ -1414,10 +1417,131 @@ extern uint32_t base_tempLightLevel;
         }
     }
 
+#ifdef HAVE_DEBUG_VIEW
+    t7_showBnoProbe();
+#endif
+
     windowGimp.left = 400;
     windowGimp.top = 0;
     GFX_draw_image_monochrome(&t7screen, windowGimp, &ImgOSTC, 0);
 }
+
+#ifdef HAVE_DEBUG_VIEW
+/* Probe of the BNO08x on the I2C bus of the OSTC 5, shown below the battery and above the light on the surface debug page. Drawing the page asks the RTE for a probe.
+ * FontT24 (cell 28 pixels high, the digits have ink in the rows 6 to 22 of the cell), 4 lines, measured with the fonts of the firmware:
+ *   line  x from  to   y from to   content
+ *    1    400  <=787  247  275  first valid packet (raw): F, 4 bytes of the header and 8 bytes of the payload in hex
+ *    2    400  <=787  275  303  last packet which was read (raw): L, as above
+ *    3    500  <=792  303  331  result and address, SH-2 version
+ *    4    500  <=813  331  359  part number (hex) and build number, or the number of reads and what was seen
+ * The area is free: the ink of the battery in percent ends at y = 244, the ink of the label "Light" is in x 403 to 493 and starts at y = 318, the ink of the value of the
+ * light starts at y = 365. Lines 3 and 4 are at x >= 500 because of the label "Light". Line 4 is wider than the screen only for a build number of 10 digits. */
+#define T7_BNO_X_RAW		400
+#define T7_BNO_X_TEXT		500
+#define T7_BNO_Y_FIRST		247
+#define T7_BNO_Y_LAST		275
+#define T7_BNO_Y_RESULT		303
+#define T7_BNO_Y_DETAIL		331
+
+static void t7_showBnoRaw(char prefix, const uint8_t *raw, uint16_t y)
+{
+    char text[40];
+    uint8_t i;
+    uint8_t pos = 0;
+
+    text[pos++] = prefix;
+    text[pos++] = ' ';
+    for (i = 0; i < BNO_PROBE_RAW_SIZE; i++) {
+        if (i == 4)
+            text[pos++] = ' ';
+        pos += snprintf(&text[pos], sizeof(text) - pos, "%02X", raw[i]);
+    }
+    Gfx_write_label_var(&t7screen, T7_BNO_X_RAW, 799, y, &FontT24, CLUT_Font020, text);
+}
+
+static void t7_showBnoProbe(void)
+{
+    const SBnoProbeInfo *info = DataEX_bnoProbeShown();
+    char text[40];
+    const char *address = "";
+    const char *words = "waiting";
+    uint8_t color = CLUT_Font020;
+    uint8_t showAddress = 0;
+    uint8_t pos;
+
+    if (info == 0)
+        return;
+
+    if (info->flags & BNO_FLAG_ACK_4A)
+        address = "4A ";
+    else if (info->flags & BNO_FLAG_ACK_4B)
+        address = "4B ";
+
+    if (info->recordsSeen & 1u << BNO_REC_SUMMARY) {
+        switch (info->result) {
+        case BNO_RESULT_NO_ACK:
+            words = "no ACK 4A/4B";
+            break;
+        case BNO_RESULT_ACK_4A_NO_SHTP:
+        case BNO_RESULT_ACK_4B_NO_SHTP:
+            words = "ACK, no SHTP";
+            showAddress = 1;
+            break;
+        case BNO_RESULT_ADVERTISEMENT:
+            words = "advertisement";
+            showAddress = 1;
+            break;
+        case BNO_RESULT_PRODUCT_ID:
+            words = "product ID";
+            showAddress = 1;
+            break;
+        case BNO_RESULT_BUS_FAULT:
+            words = "bus fault";
+            color = CLUT_WarningRed;
+            break;
+        case BNO_RESULT_RUNNING:
+            words = "running";
+            break;
+        case BNO_RESULT_ABORTED:
+            words = "aborted";
+            break;
+        case BNO_RESULT_NOT_ALLOWED:
+            words = "not allowed";
+            break;
+        case BNO_RESULT_SHTP_OTHER:
+            words = "SHTP, no ID";
+            showAddress = 1;
+            break;
+        default:
+            words = "not probed";
+            break;
+        }
+    }
+
+    pos = snprintf(text, sizeof(text), "BNO %s%s", showAddress ? address : "", words);
+    if (info->result == BNO_RESULT_PRODUCT_ID && info->flags & BNO_FLAG_PRODUCT_ID)
+        snprintf(&text[pos], sizeof(text) - pos, " %u.%u", info->swMajor, info->swMinor);
+    Gfx_write_label_var(&t7screen, T7_BNO_X_TEXT, 799, T7_BNO_Y_RESULT, &FontT24, color, text);
+
+    if (info->flags & BNO_FLAG_PRODUCT_ID) {
+        snprintf(text, sizeof(text), "PN %08lX B %lu", info->partNumber, info->buildNumber);
+        Gfx_write_label_var(&t7screen, T7_BNO_X_TEXT, 799, T7_BNO_Y_DETAIL, &FontT24, CLUT_Font020, text);
+    } else if (info->lastRead) {
+        snprintf(text, sizeof(text), "%u reads:%s%s%s%s%s", info->reads,
+                 info->flags & BNO_FLAG_ADVERTISEMENT ? " A" : "",
+                 info->flags & BNO_FLAG_RESET_COMPLETE ? " R" : "",
+                 info->flags & BNO_FLAG_INIT_RESPONSE ? " I" : "",
+                 info->flags & BNO_FLAG_CONTINUATION ? " C" : "",
+                 info->flags & BNO_FLAG_OTHER_SHTP ? " O" : "");
+        Gfx_write_label_var(&t7screen, T7_BNO_X_TEXT, 799, T7_BNO_Y_DETAIL, &FontT24, CLUT_Font020, text);
+    }
+
+    if (info->firstKind != BNO_KIND_NONE)
+        t7_showBnoRaw('F', info->firstRaw, T7_BNO_Y_FIRST);
+    if (info->lastRead)
+        t7_showBnoRaw('L', info->lastRaw, T7_BNO_Y_LAST);
+}
+#endif
 
 /* CUSTOMVIEW
  * in the middle of the screen

@@ -31,6 +31,9 @@
 /* Includes ------------------------------------------------------------------*/
 #include <stdint.h>
 #include "data_exchange.h"
+#ifdef HAVE_DEBUG_VIEW
+#include "bnoProbeData.h"
+#endif
 
 /* Exported functions --------------------------------------------------------*/
 
@@ -58,6 +61,12 @@ SDataReceiveFromMaster * dataOutGetPointer(void);
 uint16_t DataEX_debug_data(uint16_t *dataOut20x5);
 
 void DataEX_setExtInterface_Cmd(uint16_t Cmd,uint8_t sensorId);
+
+#ifdef HAVE_DEBUG_VIEW
+/* To be called every time the surface debug page is drawn: asks the RTE for a probe of the BNO08x (once, when the page was not shown for a while) and returns what the RTE
+ * reported. Returns 0 on an OSTC 4, which has no BNO08x */
+const SBnoProbeInfo* DataEX_bnoProbeShown(void);
+#endif
 
 /* Link-time mock-or-real dispatch. Production builds link
  * data_exchange_spi_real.c (real SPI-DMA call); RENODE_BUILD links

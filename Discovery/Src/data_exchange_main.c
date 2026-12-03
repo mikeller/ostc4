@@ -101,6 +101,14 @@ static uint8_t DeviceDataUpdated = 0;
 
 static uint16_t externalInterface_Cmd = 0;
 
+#ifdef HAVE_DEBUG_VIEW
+#define BNO_PROBE_SHOWN_HOLD_MS		500u		/* the request for a probe of the BNO08x goes on for this time after the debug page was drawn */
+static SBnoProbeInfo bnoProbeInfo;					/* collected from the records of the RTE */
+static uint32_t bnoProbeShownTick;
+static uint8_t bnoProbeShown;
+static void DataEX_collectBnoProbe(void);
+#endif
+
 /* Private types -------------------------------------------------------------*/
 #define UNKNOWN_TIME_HOURS		1
 #define UNKNOWN_TIME_MINUTES	0
@@ -450,6 +458,13 @@ void DateEx_copy_to_dataOut(void)
 
 	dataOut.data.externalInterface_Cmd = externalInterface_Cmd;
 	externalInterface_Cmd = 0;
+
+#ifdef HAVE_DEBUG_VIEW
+	if (bnoProbeShown && HAL_GetTick() - bnoProbeShownTick < BNO_PROBE_SHOWN_HOLD_MS)
+		dataOut.bnoProbeRequest = BNO_PROBE_REQUEST;
+	else
+		dataOut.bnoProbeRequest = 0;
+#endif
 
 	if((hardwareDataGetPointer()->primarySerial <= 32) || (((hardwareDataGetPointer()->primarySerial == 72) && (hardwareDataGetPointer()->secondarySerial == 15))))
 	{
@@ -1052,6 +1067,9 @@ void DataEX_copy_to_LifeData(_Bool *modeChangeFlag)
 		pStateReal->lifeData.timeBinaryFormat = dataIn.data[dataIn.boolTimeData].localtime_rtc_tr;
 
 		memcpy(&pStateReal->lifeData.gnssData, &dataIn.data[0].gnssInfo, sizeof(dataIn.data[0].gnssInfo));
+#ifdef HAVE_DEBUG_VIEW
+		DataEX_collectBnoProbe();
+#endif
 
 		if((dataIn.data[dataIn.boolPressureData].pressure_bottle[0] != 0) || (dataIn.data[dataIn.boolPressureData].pressure_bottle[1] != 0))
 		{
@@ -1426,6 +1444,27 @@ uint8_t DataEX_external_ADC_Present(void)
 
 	return retval;
 }
+
+#ifdef HAVE_DEBUG_VIEW
+/* Collects one record of the probe of the BNO08x (see bnoProbeData.h) of the frame which was received */
+static void DataEX_collectBnoProbe(void)
+{
+	uint8_t rec[BNO_PROBE_REC_SIZE];
+
+	BnoProbeRecord_Get(&dataIn, rec);
+	BnoProbeInfo_Collect(&bnoProbeInfo, rec);
+}
+
+const SBnoProbeInfo* DataEX_bnoProbeShown(void)
+{
+	if (!isNewDisplay())
+		return 0;
+
+	bnoProbeShownTick = HAL_GetTick();
+	bnoProbeShown = 1;
+	return &bnoProbeInfo;
+}
+#endif
 
 void DataEX_setExtInterface_Cmd(uint16_t Cmd, uint8_t sensorId)
 {
