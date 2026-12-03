@@ -1,6 +1,7 @@
 #include "baseCPU2.h"
 #include "i2c.h"
 #include "scheduler.h"
+#include "configuration.h"
 
 /* Private typedef -----------------------------------------------------------*/
 /* Private define ------------------------------------------------------------*/
@@ -125,3 +126,52 @@ HAL_StatusTypeDef I2C_Master_Receive(  uint16_t DevAddress, uint8_t *pData, uint
 
 	return global.I2C_SystemStatus;
 }
+
+#ifdef HAVE_DEBUG_VIEW
+/* Helpers of the read only probe of the BNO08x (see bnoProbe.c).
+ * They use the HAL directly. They neither depend on nor change global.I2C_SystemStatus and they do not count errors: a device which does not answer is
+ * the normal result of a probe and must not make the compass, the pressure sensor and the battery gauge believe that the bus is broken.
+ * Only I2C_Probe_Recover() changes global.I2C_SystemStatus, as MX_I2C1_Init() does it.
+ *
+ * The result is I2C_PROBE_NACK for the normal "nobody there": the HAL reports HAL_ERROR and has left the handle in the state ready and unlocked.
+ * Anything else is a fault of the bus: HAL_TIMEOUT, HAL_BUSY, or HAL_ERROR with a handle which is not ready or still locked. HAL_I2C_IsDeviceReady() does
+ * not unlock the handle after a time out, so the bus has to be reset (I2C_Probe_Recover()) after a fault. */
+
+#define I2C_PROBE_READY_TIMEOUT_MS	5u
+#define I2C_PROBE_READY_TRIALS		2u
+#define I2C_PROBE_DATA_TIMEOUT_MS	10u		/* as for the other devices of the bus */
+
+static I2C_ProbeStatus_t I2C_Probe_Classify(HAL_StatusTypeDef status)
+{
+	if (status == HAL_OK)
+		return I2C_PROBE_OK;
+
+	if (status == HAL_ERROR && I2cHandle.State == HAL_I2C_STATE_READY && I2cHandle.Lock == HAL_UNLOCKED)
+		return I2C_PROBE_NACK;
+
+	return I2C_PROBE_FAULT;
+}
+
+I2C_ProbeStatus_t I2C_Probe_IsDeviceReady(uint16_t DevAddress)
+{
+	return I2C_Probe_Classify(HAL_I2C_IsDeviceReady(&I2cHandle, DevAddress, I2C_PROBE_READY_TRIALS, I2C_PROBE_READY_TIMEOUT_MS));
+}
+
+I2C_ProbeStatus_t I2C_Probe_Transmit(uint16_t DevAddress, uint8_t *pData, uint16_t Size)
+{
+	return I2C_Probe_Classify(HAL_I2C_Master_Transmit(&I2cHandle, DevAddress, pData, Size, I2C_PROBE_DATA_TIMEOUT_MS));
+}
+
+I2C_ProbeStatus_t I2C_Probe_Receive(uint16_t DevAddress, uint8_t *pData, uint16_t Size)
+{
+	return I2C_Probe_Classify(HAL_I2C_Master_Receive(&I2cHandle, DevAddress, pData, Size, I2C_PROBE_DATA_TIMEOUT_MS));
+}
+
+/* Resets the bus like the recovery of the scheduler does, but without the 100 ms pauses */
+void I2C_Probe_Recover(void)
+{
+	MX_I2C1_TestAndClear();
+	I2C_DeInit();
+	MX_I2C1_Init();
+}
+#endif /* HAVE_DEBUG_VIEW */

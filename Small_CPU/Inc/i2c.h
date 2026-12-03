@@ -50,5 +50,17 @@ GPIO_PinState MX_I2C1_TestAndClear(void);
 
 //void I2C_Error(void);
 
+/* Helpers of the read only probe of the BNO08x (HAVE_DEBUG_VIEW only), they do not change global.I2C_SystemStatus and do not count errors */
+typedef enum {
+	I2C_PROBE_OK = 0,		/* transfer done */
+	I2C_PROBE_NACK,			/* the device did not answer or did not accept the data. Normal, the bus is fine */
+	I2C_PROBE_FAULT			/* time out or busy: the bus has to be reset with I2C_Probe_Recover() */
+} I2C_ProbeStatus_t;
+
+I2C_ProbeStatus_t I2C_Probe_IsDeviceReady(uint16_t DevAddress);
+I2C_ProbeStatus_t I2C_Probe_Transmit(uint16_t DevAddress, uint8_t *pData, uint16_t Size);
+I2C_ProbeStatus_t I2C_Probe_Receive(uint16_t DevAddress, uint8_t *pData, uint16_t Size);
+void I2C_Probe_Recover(void);
+
 
 #endif /* I2C_H */
