@@ -47,6 +47,9 @@
 #include "uartProtocol_GNSS.h"
 #include "math.h"
 #include "configuration.h"
+#ifdef HAVE_DEBUG_VIEW
+#include "bnoProbe.h"
+#endif
 
 /* uncomment to enable restoting of last known date in case of a power loss (RTC looses timing data) */
 /* #define RESTORE_LAST_KNOWN_DATE */
@@ -357,6 +360,10 @@ void scheduleSpecial_Evaluate_DataSendToSlave(void)
 		GPIO_HandleBuzzer();
 	}
 
+#ifdef HAVE_DEBUG_VIEW
+	if (global.dataSendToSlave.bnoProbeRequest == BNO_PROBE_REQUEST)
+		BnoProbe_Request();
+#endif
 
 #if 0
 	//TODO: Temporary placed here. Duration ~210 ms.
@@ -834,6 +841,10 @@ void scheduleSurfaceMode(void)
 	Scheduler.counterCompass100msec = 0;
 	Scheduler.counterPressure100msec = 0;
 	Scheduler.counterAmbientLight100msec = 0;
+#ifdef HAVE_DEBUG_VIEW
+	Scheduler.counterProbe100msec = 0;
+	BnoProbe_Abort();		/* a probe does not go on after the dive mode, the compass calibration or the sleep mode */
+#endif
 	Scheduler.tick_execute1second = SCHEDULER_TICK_EXE1SEC;
 
 	global.dataSendToMaster.mode = MODE_SURFACE;
@@ -916,6 +927,13 @@ void scheduleSurfaceMode(void)
 			Scheduler.counterAmbientLight100msec++;
 		}
 
+#ifdef HAVE_DEBUG_VIEW
+		/* Step of the BNO08x probe at 75 ms, 175 ms,... 875 ms, not in the last cycle of the second. Duration <1 ms, about 13 ms while 128 bytes are read */
+		if (Scheduler.counterProbe100msec < 9 && ticksdiff >= Scheduler.counterProbe100msec * 100 + 75) {
+			BnoProbe_Step();
+			Scheduler.counterProbe100msec++;
+		}
+#endif
 
 
 		/*  Evaluate tissues, toxic data, etc. once a second... duration ~1ms */
@@ -1020,6 +1038,9 @@ void scheduleSurfaceMode(void)
 			Scheduler.counterCompass100msec = 0;
 			Scheduler.counterPressure100msec = 0;
 			Scheduler.counterAmbientLight100msec = 0;
+#ifdef HAVE_DEBUG_VIEW
+			Scheduler.counterProbe100msec = 0;
+#endif
 			Scheduler.tick_execute1second = SCHEDULER_TICK_EXE1SEC;
 		}
 	}
@@ -1047,6 +1068,9 @@ void Scheduler_SyncToSPI(uint8_t TXtick)
 				Scheduler.counterCompass100msec = 0;
 				Scheduler.counterPressure100msec = 0;
 				Scheduler.counterAmbientLight100msec = 0;
+#ifdef HAVE_DEBUG_VIEW
+				Scheduler.counterProbe100msec = 0;
+#endif
 				dospisync = SPI_SYNC_METHOD_NONE;
 			break;
 		case SPI_SYNC_METHOD_SOFT:

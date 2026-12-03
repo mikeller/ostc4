@@ -93,6 +93,7 @@
 "Small_CPU/Src/baseCPU2.o"
 "Small_CPU/Src/batteryCharger.o"
 "Small_CPU/Src/batteryGasGauge.o"
+"Small_CPU/Src/bnoProbe.o"
 "Small_CPU/Src/compass.o"
 "Small_CPU/Src/dma.o"
 "Small_CPU/Src/externalInterface.o"

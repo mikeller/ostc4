@@ -87,6 +87,9 @@ typedef struct
 	uint8_t counterPressure100msec;
 	uint8_t counterCompass100msec;
 	uint8_t counterAmbientLight100msec;
+#ifdef HAVE_DEBUG_VIEW
+	uint8_t counterProbe100msec;
+#endif
 	uint8_t	communicationTimeout;
 	uint32_t tick_execute1second;
 	uint32_t tickstart;

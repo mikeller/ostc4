@@ -10,6 +10,7 @@ $(BUILD_DIR)/Small_CPU/Src/adc.c \
 $(BUILD_DIR)/Small_CPU/Src/baseCPU2.c \
 $(BUILD_DIR)/Small_CPU/Src/batteryCharger.c \
 $(BUILD_DIR)/Small_CPU/Src/batteryGasGauge.c \
+$(BUILD_DIR)/Small_CPU/Src/bnoProbe.c \
 $(BUILD_DIR)/Small_CPU/Src/compass.c \
 $(BUILD_DIR)/Small_CPU/Src/dma.c \
 $(BUILD_DIR)/Small_CPU/Src/externalInterface.c \
@@ -41,6 +42,7 @@ OBJS += \
 ./Small_CPU/Src/baseCPU2.o \
 ./Small_CPU/Src/batteryCharger.o \
 ./Small_CPU/Src/batteryGasGauge.o \
+./Small_CPU/Src/bnoProbe.o \
 ./Small_CPU/Src/compass.o \
 ./Small_CPU/Src/dma.o \
 ./Small_CPU/Src/externalInterface.o \
@@ -73,6 +75,7 @@ C_DEPS += \
 ./Small_CPU/Src/baseCPU2.d \
 ./Small_CPU/Src/batteryCharger.d \
 ./Small_CPU/Src/batteryGasGauge.d \
+./Small_CPU/Src/bnoProbe.d \
 ./Small_CPU/Src/compass.d \
 ./Small_CPU/Src/dma.d \
 ./Small_CPU/Src/externalInterface.d \
@@ -137,6 +140,14 @@ Small_CPU/Src/batteryCharger.o: $(BUILD_DIR)/Small_CPU/Src/batteryCharger.c
 	@echo ' '
 
 Small_CPU/Src/batteryGasGauge.o: $(BUILD_DIR)/Small_CPU/Src/batteryGasGauge.c
+	@echo 'Building file: $<'
+	@echo 'Invoking: MCU GCC Compiler'
+	@echo $(PWD)
+	arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16 -DSTM32 -DSTM32F4 -DSTM32F411xE -I"$(BUILD_DIR)/Small_CPU/Inc" -I"$(BUILD_DIR)/Discovery/Inc" -I"$(BUILD_DIR)/Common/Drivers/STM32F4xx_HAL_Driver/Inc" -I"$(BUILD_DIR)/Common/Drivers/STM32F4xx/Include" -I"$(BUILD_DIR)/Common/Drivers/CMSIS/Include" -I"$(BUILD_DIR)/Common/Inc" -O2 -Wall -ffunction-sections -fmessage-length=0 -c -MMD -MP -MF"$(@:%.o=%.d)" -MT"$@" -o "$@" "$<"
+	@echo 'Finished building: $<'
+	@echo ' '
+
+Small_CPU/Src/bnoProbe.o: $(BUILD_DIR)/Small_CPU/Src/bnoProbe.c
 	@echo 'Building file: $<'
 	@echo 'Invoking: MCU GCC Compiler'
 	@echo $(PWD)
