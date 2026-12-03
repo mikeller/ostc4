@@ -928,7 +928,8 @@ void scheduleSurfaceMode(void)
 		}
 
 #ifdef HAVE_DEBUG_VIEW
-		/* Step of the BNO08x probe at 75 ms, 175 ms,... 875 ms, not in the last cycle of the second. Duration <1 ms, about 13 ms while 128 bytes are read */
+		/* Step of the BNO08x probe and then of the I2C address scan at 75 ms, 175 ms,... 875 ms, after the pressure sensor, the compass and the ambient light of the cycle, not in the last cycle
+		 * of the second. Duration <1 ms, about 13 ms while 128 bytes are read */
 		if (Scheduler.counterProbe100msec < 9 && ticksdiff >= Scheduler.counterProbe100msec * 100 + 75) {
 			BnoProbe_Step();
 			Scheduler.counterProbe100msec++;

@@ -51,6 +51,11 @@ static SBnoProbeInfo mainInfo;
 static unsigned maxStepMs;				/* longest step of a test, simulated bus time */
 static unsigned maxBusCallsPerStep;
 static unsigned stepsDone;
+static unsigned scanSteps;
+static unsigned corruptRecords;			/* 0: no record is corrupted, n: one in n */
+static unsigned corruptState;
+static unsigned corruptedRecords;
+static unsigned maxScanStepMs;
 
 static void setup(const char *name)
 {
@@ -71,6 +76,11 @@ static void setup(const char *name)
 	maxStepMs = 0;
 	maxBusCallsPerStep = 0;
 	stepsDone = 0;
+	scanSteps = 0;
+	maxScanStepMs = 0;
+	corruptRecords = 0;
+	corruptState = 12345;
+	corruptedRecords = 0;
 	printf("%s\n", name);
 }
 
@@ -85,19 +95,57 @@ static void cycle(void)
 	uint8_t rec[BNO_PROBE_REC_SIZE];
 	unsigned before = busCalls();
 	unsigned recoveryBefore = mock.counts['D'];
+	unsigned stage1Calls = mock.counts['R'] + mock.counts['W'] + mock.counts['r'];
+	unsigned scanProbedBefore = bnoProbe.scan.next;
+	HAL_StatusTypeDef statusBefore = global.I2C_SystemStatus;
+	unsigned errorsBefore = i2c_errors;
+
+	unsigned scanBefore = mock.counts['Q'];
+	int scanStep = BnoProbe_GetScanState() == BNO_SCAN_RUNNING && !BnoProbe_IsRunning();
 
 	mock_advance(100);
 	mock.busMs = 0;
+	mock.scanPhase = scanStep;				/* the accesses of the scan are counted apart from those of the probe of the BNO08x */
 	BnoProbe_Step();
+	mock.scanPhase = 0;
 	stepsDone++;
-	if (mock.busMs > maxStepMs)
-		maxStepMs = mock.busMs;
-	if (mock.counts['D'] == recoveryBefore)		/* a step with the reset of the bus has the failed call and no more */
-		CHECK(busCalls() - before <= 1);
-	if (busCalls() - before > maxBusCallsPerStep)
-		maxBusCallsPerStep = busCalls() - before;
+	if (scanStep) {
+		scanSteps++;
+		if (mock.busMs > maxScanStepMs)
+			maxScanStepMs = mock.busMs;
+		CHECK(mock.counts['Q'] - scanBefore <= BNO_SCAN_PER_STEP);
+		CHECK_EQ(mock.counts['R'] + mock.counts['W'] + mock.counts['r'], stage1Calls);		/* the step of the scan did not use the calls of the probe */
+		if (BnoProbe_GetScanState() == BNO_SCAN_ABORTED)
+			CHECK_EQ(mock.counts['Q'], scanBefore);		/* a step which stops the scan does not touch the bus */
+		else if (mock.counts['D'] == recoveryBefore)
+			CHECK_EQ(mock.counts['Q'] - scanBefore, BNO_SCAN_PER_STEP < BNO_SCAN_ADDR_CNT - scanProbedBefore ? BNO_SCAN_PER_STEP : BNO_SCAN_ADDR_CNT - scanProbedBefore);
+	} else {
+		CHECK_EQ(mock.counts['Q'], scanBefore);		/* the scan only runs in its own steps */
+		if (mock.busMs > maxStepMs)
+			maxStepMs = mock.busMs;
+		if (mock.counts['D'] == recoveryBefore)		/* a step with the reset of the bus has the failed call and no more */
+			CHECK(busCalls() - before <= 1);
+		if (busCalls() - before > maxBusCallsPerStep)
+			maxBusCallsPerStep = busCalls() - before;
+	}
+	CHECK_EQ(mock.counts['X'], 0);			/* the scan never sends a data byte */
+	CHECK_EQ(mock.counts['y'], 0);			/* and never reads */
 	BnoProbeRecord_Get(&global.dataSendToMaster, rec);
+	if (corruptRecords) {						/* a record which was read while the RTE wrote it: one bit is wrong */
+		corruptState = corruptState * 1103515245u + 12345u;
+		if ((corruptState >> 16) % corruptRecords == 0) {
+			unsigned bit = (corruptState >> 8) % (BNO_PROBE_REC_SIZE * 8u);
+
+			rec[bit / 8u] ^= (uint8_t)(1u << (bit % 8u));
+			corruptedRecords++;
+			CHECK(!BnoProbeRecord_IsValid(rec));
+		}
+	}
 	BnoProbeInfo_Collect(&mainInfo, rec);
+	if (mock.counts['D'] == recoveryBefore) {	/* only the reset of the bus (MX_I2C1_Init()) changes the status */
+		CHECK_EQ(global.I2C_SystemStatus, statusBefore);
+		CHECK_EQ(i2c_errors, errorsBefore);
+	}
 }
 
 /* a frame from the main CPU with the request, 100 ms after the last cycle */
@@ -803,19 +851,21 @@ static void t_trigger_rules(void)
 		cycle();
 	}
 	CHECK_EQ(mock.counts['W'], 1);
-	mock_advance(2800);							/* the page is not shown */
+	mock.tick = bnoProbe.lastRequestTick + 2800;	/* the page is not shown (the time of the accesses of the scan is in the ticks, so they are set from the last request) */
 	request();
 	cycle();
 	CHECK(!BnoProbe_IsRunning());
 	CHECK_EQ(mock.counts['W'], 1);
-	mock_advance(2899);							/* the last request was 2.9 s ago: still no */
+	mock.tick = bnoProbe.lastRequestTick + 2999;	/* the last request was 2.999 s ago: still no */
 	request();
 	cycle();
 	CHECK(!BnoProbe_IsRunning());
-	mock_advance(3000);							/* page left for 3 s */
+	CHECK_EQ(BnoProbe_GetScanState(), BNO_SCAN_RUNNING);	/* the scan of the first probe goes on, it is not a new probe */
+	mock.tick = bnoProbe.lastRequestTick + 3000;	/* page left for 3 s */
 	startsBefore = mock.counts['R'];
 	request();
 	CHECK(BnoProbe_IsRunning());
+	CHECK_EQ(BnoProbe_GetScanState(), BNO_SCAN_NONE);	/* the new probe removed the scan of the first one */
 	cycle();
 	CHECK_EQ(mock.counts['R'], startsBefore + 1);
 
@@ -1088,8 +1138,9 @@ static void t_scan_generation(void)
 	run_probe();
 	settle_records();
 	CHECK_EQ(mainInfo.scanGeneration, 1);
-	CHECK_EQ(mainInfo.scanState, BNO_SCAN_NONE);	/* nothing scans yet */
 	CHECK((mainInfo.recordsSeen & BNO_SCAN_RECORDS_SEEN) == BNO_SCAN_RECORDS_SEEN);
+	while (BnoProbe_GetScanState() == BNO_SCAN_RUNNING)
+		cycle();
 	mock_advance(5000);
 	run_probe();
 	settle_records();
@@ -1129,6 +1180,515 @@ static void t_scan_guess(void)
 
 		CHECK_EQ(BnoScan_GuessName(address) != 0, inTable);
 	}
+}
+
+/* ---- the scan of the I2C bus ---- */
+
+static void run_scan(void)
+{
+	unsigned n = 0;
+
+	while (BnoProbe_GetScanState() == BNO_SCAN_RUNNING && n++ < 200)
+		cycle();
+}
+
+static unsigned acked_addresses(const uint8_t bitmap[BNO_SCAN_BITMAP_SIZE], uint8_t out[BNO_SCAN_ADDR_CNT])
+{
+	unsigned n = 0;
+
+	for (unsigned address = 0; address < 256; address++)
+		if (BnoScan_GetBit(bitmap, address))
+			out[n++] = (uint8_t)address;
+	return n;
+}
+
+/* what the scan sent to the bus: only IsDeviceReady with the write bit (HAL address 2 * address), every address of 0x08 to 0x77 once and in order, one trial, no data, no read */
+static void check_scan_traffic(unsigned expectedProbes, unsigned copies)
+{
+	unsigned n = 0;
+
+	CHECK_EQ(mock.counts['X'], 0);
+	CHECK_EQ(mock.counts['y'], 0);
+	CHECK_EQ(mock.counts['Q'], expectedProbes);
+	if (expectedProbes)
+		CHECK_EQ(mock.scanTrialsMin, 1);			/* one trial: one start and one address per address */
+	CHECK(mock.scanTrialsMax <= 1);
+	CHECK(mock.scanTimeoutMax <= 5);
+	for (unsigned i = 0; i < mock.numLog; i++) {
+		const MockEvent *e = &mock.log[i];
+
+		if (e->type != 'Q')
+			continue;
+		CHECK((e->addr & 1u) == 0);
+		CHECK(e->addr >> 1 >= BNO_SCAN_FIRST_ADDR && e->addr >> 1 <= BNO_SCAN_LAST_ADDR);
+		if (copies == 1 && expectedProbes == BNO_SCAN_ADDR_CNT)
+			CHECK_EQ(e->addr >> 1, BNO_SCAN_FIRST_ADDR + n);
+		n++;
+	}
+	CHECK_EQ(n, mock.counts['Q'] < MOCK_LOG_SIZE ? mock.counts['Q'] : MOCK_LOG_SIZE);
+	check_traffic(0);
+}
+
+static void t_scan_all_nack(void)
+{
+	uint8_t list[BNO_SCAN_ADDR_CNT];
+	unsigned steps;
+
+	setup("scan: all addresses NACK");
+	CHECK_EQ(run_probe(), 2);
+	CHECK_EQ(BnoProbe_GetResult(), BNO_RESULT_NO_ACK);
+	CHECK_EQ(BnoProbe_GetScanState(), BNO_SCAN_RUNNING);
+	CHECK_EQ(mock.counts['Q'], 0);				/* the scan starts with the step after the probe */
+	run_scan();
+	steps = stepsDone;
+	CHECK_EQ(BnoProbe_GetScanState(), BNO_SCAN_DONE);
+	CHECK_EQ(BnoProbe_GetResult(), BNO_RESULT_NO_ACK);		/* the result of the probe of the BNO08x is not changed by the scan */
+	CHECK_EQ(scanSteps, BNO_SCAN_ADDR_CNT / BNO_SCAN_PER_STEP);
+	CHECK_EQ(steps, 2 + BNO_SCAN_ADDR_CNT / BNO_SCAN_PER_STEP);
+	CHECK_EQ(bnoProbe.scan.count, 0);
+	CHECK_EQ(bnoProbe.scan.next, BNO_SCAN_ADDR_CNT);
+	CHECK_EQ(mock.counts['D'], 0);				/* a NACK is not a fault */
+	CHECK(!BnoProbe_IsLocked());
+	check_scan_traffic(BNO_SCAN_ADDR_CNT, 1);
+	settle_records();
+	CHECK_EQ(mainInfo.scanState, BNO_SCAN_DONE);
+	CHECK_EQ(mainInfo.scanCount, 0);
+	CHECK_EQ(mainInfo.scanProbed, BNO_SCAN_ADDR_CNT);
+	CHECK_EQ(acked_addresses(mainInfo.scanBitmap, list), 0);
+	CHECK_EQ(mainInfo.result, BNO_RESULT_NO_ACK);
+	CHECK_EQ(maxScanStepMs, BNO_SCAN_PER_STEP);	/* 1 ms per address in the model */
+	check_bus_ok();
+	printf("  probe and scan: %u steps = %u ms at 9 steps per second, longest step of the scan %u ms of bus time in the model (0.3 ms per address on the real bus)\n", steps, steps * 1000 / 9, maxScanStepMs);
+
+	/* the steps after the end of the scan do not touch the bus */
+	for (unsigned i = 0; i < 30; i++)
+		cycle();
+	CHECK_EQ(mock.counts['Q'], BNO_SCAN_ADDR_CNT);
+}
+
+static void t_scan_known(void)
+{
+	uint8_t list[BNO_SCAN_ADDR_CNT];
+	static const uint8_t known[] = {0x19, 0x1E, 0x64, 0x76};
+
+	setup("scan: the known devices acknowledge, nothing else (the positive control)");
+	for (unsigned i = 0; i < sizeof(known); i++)
+		mock.scan[known[i]] = MOCK_ACK;
+	run_probe();
+	run_scan();
+	CHECK_EQ(BnoProbe_GetScanState(), BNO_SCAN_DONE);
+	CHECK_EQ(BnoProbe_GetResult(), BNO_RESULT_NO_ACK);		/* the BNO08x did not answer, the others did */
+	CHECK_EQ(bnoProbe.scan.count, sizeof(known));
+	settle_records();
+	CHECK_EQ(mainInfo.scanCount, sizeof(known));
+	CHECK_EQ(acked_addresses(mainInfo.scanBitmap, list), sizeof(known));
+	for (unsigned i = 0; i < sizeof(known); i++) {
+		CHECK_EQ(list[i], known[i]);
+		CHECK(BnoScan_GuessName(list[i]) != 0);
+	}
+	check_scan_traffic(BNO_SCAN_ADDR_CNT, 1);
+	check_bus_ok();
+
+	setup("scan: the first and the last address, an unknown address, and the BNO08x addresses through the scan helper");
+	mock.scan[0x08] = MOCK_ACK;
+	mock.scan[0x77] = MOCK_ACK;
+	mock.scan[0x5C] = MOCK_ACK;					/* not in the table of the RTE */
+	mock.scan[0x4A] = MOCK_ACK;
+	mock.ready[0] = MOCK_NACK;					/* the probe of the BNO08x says no at 0x4A, the scan says yes: two different calls, the scan is not decided by the probe */
+	run_probe();
+	run_scan();
+	settle_records();
+	CHECK_EQ(acked_addresses(mainInfo.scanBitmap, list), 4);
+	CHECK_EQ(list[0], 0x08);
+	CHECK_EQ(list[1], 0x4A);
+	CHECK_EQ(list[2], 0x5C);
+	CHECK_EQ(list[3], 0x77);
+	CHECK(BnoScan_GuessName(0x5C) == 0);			/* shown as unknown */
+	CHECK(BnoScan_GuessName(0x4A) != 0);
+	CHECK_EQ(BnoProbe_GetResult(), BNO_RESULT_NO_ACK);
+	check_scan_traffic(BNO_SCAN_ADDR_CNT, 1);
+	check_bus_ok();
+
+	setup("scan after a BNO08x which answers: the scan follows the probe and does not change its result");
+	mock.ready[0] = MOCK_ACK;
+	mock.scan[0x4A] = MOCK_ACK;
+	queue_product_id(3, 2, 10004563u, 4242u, 1);
+	run_probe();
+	CHECK_EQ(BnoProbe_GetResult(), BNO_RESULT_PRODUCT_ID);
+	run_scan();
+	CHECK_EQ(BnoProbe_GetScanState(), BNO_SCAN_DONE);
+	CHECK_EQ(BnoProbe_GetResult(), BNO_RESULT_PRODUCT_ID);
+	settle_records();
+	CHECK_EQ(mainInfo.partNumber, 10004563u);
+	CHECK_EQ(acked_addresses(mainInfo.scanBitmap, list), 1);
+	CHECK_EQ(list[0], 0x4A);
+	CHECK_EQ(mock.counts['r'], 1);					/* the one read of the probe, none by the scan */
+	CHECK_EQ(mock.counts['W'], 1);
+	check_scan_traffic(BNO_SCAN_ADDR_CNT, 1);
+	check_bus_ok();
+}
+
+static void t_scan_faults(void)
+{
+	static const uint8_t addresses[] = {0x08, 0x09, 0x32, 0x33, 0x5C, 0x76, 0x77};
+	static const MockOutcome outcomes[] = {MOCK_TIMEOUT_LOCKED, MOCK_TIMEOUT, MOCK_BUSY};
+	static const char *const names[] = {"time out with the handle left locked", "time out", "HAL_BUSY"};
+	char title[100];
+
+	for (unsigned o = 0; o < 3; o++) {
+		for (unsigned a = 0; a < sizeof(addresses); a++) {
+			uint8_t address = addresses[a];
+			unsigned acksBefore = (address > 0x19) + (address > 0x1E);
+			unsigned calls;
+			uint8_t list[BNO_SCAN_ADDR_CNT];
+
+			snprintf(title, sizeof(title), "scan: %s at 0x%02X: one reset of the bus, lock, no more access", names[o], address);
+			setup(title);
+			mock.scan[0x19] = MOCK_ACK;
+			mock.scan[0x1E] = MOCK_ACK;
+			mock.scan[address] = outcomes[o];
+			run_probe();
+			run_scan();
+			CHECK_EQ(BnoProbe_GetScanState(), BNO_SCAN_BUS_FAULT);
+			CHECK_EQ(bnoProbe.scan.faultAddress, address);
+			CHECK_EQ(bnoProbe.scan.next, address - BNO_SCAN_FIRST_ADDR);		/* the faulty address was the last one probed */
+			CHECK_EQ(bnoProbe.scan.count, acksBefore);
+			CHECK(BnoProbe_IsLocked());
+			CHECK_EQ(mock.counts['D'], 2);			/* TestAndClear and the deinit of the one reset */
+			CHECK_EQ(mock.counts['I'], 1);
+			CHECK_EQ(BnoProbe_GetResult(), BNO_RESULT_NO_ACK);
+			CHECK_EQ(mock.counts['Q'], address - BNO_SCAN_FIRST_ADDR + 1);
+			calls = mock.counts['Q'] + busCalls();
+			for (unsigned i = 0; i < 40; i++) {		/* the page is shown for a long time, and again after a pause */
+				mock_advance(1000);
+				request();
+				cycle();
+			}
+			CHECK_EQ(mock.counts['Q'] + busCalls(), calls);
+			CHECK_EQ(mock.counts['D'], 2);
+			CHECK_EQ(BnoProbe_GetScanState(), BNO_SCAN_BUS_FAULT);
+			settle_records();
+			CHECK_EQ(mainInfo.scanState, BNO_SCAN_BUS_FAULT);
+			CHECK_EQ(mainInfo.scanFaultAddress, address);
+			CHECK_EQ(mainInfo.scanCount, acksBefore);
+			CHECK_EQ(acked_addresses(mainInfo.scanBitmap, list), acksBefore);	/* what was found before the fault is kept */
+			check_scan_traffic(mock.counts['Q'], 1);
+			check_bus_ok();
+		}
+	}
+
+	setup("scan: the reset of the bus fails: the status is as MX_I2C1_Init() sets it, the scheduler repairs it, the lock stays");
+	mock.scan[0x40] = MOCK_TIMEOUT_LOCKED;
+	mock.initResult = HAL_ERROR;
+	run_probe();
+	run_scan();
+	CHECK_EQ(BnoProbe_GetScanState(), BNO_SCAN_BUS_FAULT);
+	CHECK_EQ(global.I2C_SystemStatus, HAL_ERROR);
+	CHECK_EQ(mock.counts['I'], 1);
+	CHECK_EQ(i2c_errors, 0);
+	mock.initResult = HAL_OK;
+	MX_I2C1_TestAndClear();
+	I2C_DeInit();
+	MX_I2C1_Init();
+	CHECK_EQ(global.I2C_SystemStatus, HAL_OK);
+	{
+		unsigned q = mock.counts['Q'];
+
+		for (unsigned i = 0; i < 20; i++) {
+			mock_advance(5000);
+			request();
+			cycle();
+		}
+		CHECK_EQ(mock.counts['Q'], q);
+		CHECK(!BnoProbe_IsRunning());
+	}
+	check_bus_ok();
+
+	setup("scan: SDA stuck low: the reset is bounded and writes only the clock of the bus");
+	mock.scan[0x40] = MOCK_TIMEOUT_LOCKED;
+	mock.sda = GPIO_PIN_RESET;
+	run_probe();
+	run_scan();
+	CHECK_EQ(BnoProbe_GetScanState(), BNO_SCAN_BUS_FAULT);
+	CHECK(mock.counts['G'] > 0);
+	CHECK(mock.counts['G'] <= 2 * 20 * 4);
+	CHECK(mock.counts['T'] <= 2 * 20 * 4);
+	CHECK_EQ(mock.gpioWritesOtherThanScl, 0);
+	mock.sda = GPIO_PIN_SET;
+
+	setup("no scan after a bus fault of the probe of the BNO08x");
+	mock.ready[0] = MOCK_TIMEOUT_LOCKED;
+	run_probe();
+	CHECK_EQ(BnoProbe_GetResult(), BNO_RESULT_BUS_FAULT);
+	CHECK_EQ(BnoProbe_GetScanState(), BNO_SCAN_NONE);
+	for (unsigned i = 0; i < 30; i++) {
+		request();
+		cycle();
+	}
+	CHECK_EQ(mock.counts['Q'], 0);
+	CHECK_EQ(BnoProbe_GetScanState(), BNO_SCAN_NONE);
+	settle_records();
+	CHECK_EQ(mainInfo.scanState, BNO_SCAN_NONE);
+	check_bus_ok();
+}
+
+static void t_scan_aborts(void)
+{
+	static const int modes[] = {MODE_CALIB, MODE_DIVE, MODE_SLEEP};
+	static const char *const names[] = {"the compass calibration", "the dive mode", "the sleep mode"};
+	char title[100];
+	uint8_t list[BNO_SCAN_ADDR_CNT];
+
+	for (unsigned m = 0; m < 3; m++) {
+		unsigned q;
+
+		snprintf(title, sizeof(title), "scan: aborted by %s, without access of the bus", names[m]);
+		setup(title);
+		mock.scan[0x19] = MOCK_ACK;
+		mock.scan[0x64] = MOCK_ACK;
+		run_probe();
+		for (unsigned i = 0; i < 14; i++)			/* 28 addresses: 0x08 to 0x23 */
+			cycle();
+		CHECK_EQ(BnoProbe_GetScanState(), BNO_SCAN_RUNNING);
+		CHECK_EQ(bnoProbe.scan.count, 1);
+		q = mock.counts['Q'];
+		global.mode = modes[m];
+		cycle();
+		CHECK_EQ(mock.counts['Q'], q);
+		CHECK_EQ(BnoProbe_GetScanState(), BNO_SCAN_ABORTED);
+		for (unsigned i = 0; i < 20; i++)
+			cycle();
+		CHECK_EQ(mock.counts['Q'], q);
+		settle_records();
+		CHECK_EQ(mainInfo.scanState, BNO_SCAN_ABORTED);
+		CHECK_EQ(mainInfo.scanProbed, 28);
+		CHECK_EQ(acked_addresses(mainInfo.scanBitmap, list), 1);	/* what was found until then is kept */
+		CHECK_EQ(list[0], 0x19);
+		check_scan_traffic(q, 1);
+		check_bus_ok();
+	}
+
+	setup("scan: stopped when the surface mode is entered again (BnoProbe_Abort()), and the request which goes on does not start another");
+	run_probe();
+	for (unsigned i = 0; i < 5; i++)
+		cycle();
+	CHECK_EQ(BnoProbe_GetScanState(), BNO_SCAN_RUNNING);
+	global.mode = MODE_SLEEP;
+	global.mode = MODE_SURFACE;
+	BnoProbe_Abort();
+	CHECK_EQ(BnoProbe_GetScanState(), BNO_SCAN_ABORTED);
+	{
+		unsigned q = mock.counts['Q'];
+
+		for (unsigned i = 0; i < 30; i++) {
+			request();
+			cycle();
+		}
+		CHECK_EQ(mock.counts['Q'], q);
+	}
+	check_bus_ok();
+
+	setup("scan: not run, and stopped, while global.I2C_SystemStatus is not HAL_OK, which it does not change");
+	run_probe();
+	for (unsigned i = 0; i < 5; i++)
+		cycle();
+	{
+		unsigned q = mock.counts['Q'];
+
+		global.I2C_SystemStatus = HAL_ERROR;		/* a failed access of the pressure sensor, the scheduler repairs it */
+		for (unsigned i = 0; i < 5; i++)
+			cycle();
+		CHECK_EQ(mock.counts['Q'], q);
+		CHECK_EQ(BnoProbe_GetScanState(), BNO_SCAN_ABORTED);
+		CHECK_EQ(global.I2C_SystemStatus, HAL_ERROR);
+		CHECK_EQ(i2c_errors, 0);
+	}
+
+	setup("scan: stopped after BNO_SCAN_MAX_MS if the steps do not come, not before");
+	run_probe();
+	for (unsigned i = 0; i < 5; i++)
+		cycle();
+	mock.tick = bnoProbe.scan.startTick + BNO_SCAN_MAX_MS - 100;		/* cycle() adds 100 ms */
+	cycle();
+	CHECK_EQ(BnoProbe_GetScanState(), BNO_SCAN_RUNNING);
+	mock.tick = bnoProbe.scan.startTick + BNO_SCAN_MAX_MS - 99;
+	{
+		unsigned q = mock.counts['Q'];
+
+		cycle();
+		CHECK_EQ(BnoProbe_GetScanState(), BNO_SCAN_ABORTED);
+		CHECK_EQ(mock.counts['Q'], q);
+	}
+
+	setup("no scan after a probe of the BNO08x which was aborted");
+	mock.ready[0] = MOCK_ACK;
+	request();
+	cycle();
+	global.mode = MODE_DIVE;
+	cycle();
+	CHECK_EQ(BnoProbe_GetResult(), BNO_RESULT_ABORTED);
+	CHECK_EQ(BnoProbe_GetScanState(), BNO_SCAN_NONE);
+	global.mode = MODE_SURFACE;
+	for (unsigned i = 0; i < 10; i++)
+		cycle();
+	CHECK_EQ(mock.counts['Q'], 0);
+	check_bus_ok();
+
+	setup("no scan when the probe is not allowed: not an OSTC 5, or a bus which is not OK");
+	gpioVersion = 0;
+	request();
+	for (unsigned i = 0; i < 20; i++)
+		cycle();
+	CHECK_EQ(BnoProbe_GetScanState(), BNO_SCAN_NONE);
+	gpioVersion = 1;
+	global.I2C_SystemStatus = HAL_ERROR;
+	mock_advance(5000);
+	request();
+	for (unsigned i = 0; i < 20; i++)
+		cycle();
+	CHECK_EQ(BnoProbe_GetScanState(), BNO_SCAN_NONE);
+	CHECK_EQ(mock.counts['Q'], 0);
+	CHECK_EQ(busCalls(), 0);
+	CHECK_EQ(global.I2C_SystemStatus, HAL_ERROR);
+	CHECK_EQ(i2c_errors, 0);
+
+	setup("no scan in the dive mode, the compass calibration and the sleep mode, whatever the request");
+	for (int mode = 0; mode <= MODE_POWERUP; mode++) {
+		if (mode == MODE_SURFACE)
+			continue;
+		global.mode = mode;
+		mock_advance(10000);
+		request();
+		for (unsigned i = 0; i < 5; i++)
+			cycle();
+	}
+	CHECK_EQ(mock.counts['Q'], 0);
+	CHECK_EQ(busCalls(), 0);
+	CHECK_EQ(BnoProbe_GetScanState(), BNO_SCAN_NONE);
+}
+
+static void t_scan_trigger(void)
+{
+	setup("scan: once per trigger, the request goes on for 30 s while the page is shown");
+	run_probe();
+	for (unsigned i = 0; i < 300; i++) {
+		request();
+		cycle();
+	}
+	CHECK_EQ(BnoProbe_GetScanState(), BNO_SCAN_DONE);
+	CHECK_EQ(mock.counts['Q'], BNO_SCAN_ADDR_CNT);
+	CHECK_EQ(mock.counts['R'], 2);
+	check_scan_traffic(BNO_SCAN_ADDR_CNT, 1);
+
+	setup("scan: the page is left for 3 s: a new probe and a new scan, which replaces the result of the first");
+	mock.scan[0x19] = MOCK_ACK;
+	run_probe();
+	run_scan();
+	settle_records();
+	CHECK_EQ(mainInfo.scanCount, 1);
+	CHECK_EQ(mainInfo.scanGeneration, 1);
+	mock.scan[0x19] = MOCK_NACK;
+	mock.scan[0x1E] = MOCK_ACK;
+	mock.tick = bnoProbe.lastRequestTick + 2999;		/* not yet */
+	request();
+	CHECK(!BnoProbe_IsRunning());
+	mock.tick = bnoProbe.lastRequestTick + 3000;
+	request();
+	CHECK(BnoProbe_IsRunning());
+	CHECK_EQ(BnoProbe_GetScanState(), BNO_SCAN_NONE);	/* removed at once, the new one starts after the probe of the BNO08x */
+	for (unsigned i = 0; i < 14; i++)
+		cycle();
+	CHECK_EQ(mainInfo.scanGeneration, 2);
+	CHECK_EQ(mainInfo.scanCount, 0);					/* the bitmap of the first probe is not shown with the second */
+	CHECK_EQ(mainInfo.scanBitmap[1], 0);
+	run_scan();
+	settle_records();
+	CHECK_EQ(mainInfo.scanState, BNO_SCAN_DONE);
+	CHECK_EQ(mainInfo.scanCount, 1);
+	CHECK_EQ(BnoScan_GetBit(mainInfo.scanBitmap, 0x1E), 1);
+	CHECK_EQ(BnoScan_GetBit(mainInfo.scanBitmap, 0x19), 0);
+	CHECK_EQ(mock.counts['Q'], 2 * BNO_SCAN_ADDR_CNT);
+	check_scan_traffic(2 * BNO_SCAN_ADDR_CNT, 2);
+	check_bus_ok();
+}
+
+static void t_scan_transport(void)
+{
+	uint8_t list[BNO_SCAN_ADDR_CNT];
+	uint8_t truth[BNO_SCAN_BITMAP_SIZE];
+	static const uint8_t acks[] = {0x08, 0x19, 0x1E, 0x4B, 0x5C, 0x64, 0x76, 0x77};
+
+	setup("scan transport: records with one wrong bit (one in three) are ignored, the bitmap shown is never more than was found, and all of it arrives");
+	memset(truth, 0, sizeof(truth));
+	for (unsigned i = 0; i < sizeof(acks); i++) {
+		mock.scan[acks[i]] = MOCK_ACK;
+		BnoScan_SetBit(truth, acks[i]);
+	}
+	corruptRecords = 3;
+	run_probe();
+	while (BnoProbe_GetScanState() == BNO_SCAN_RUNNING) {
+		cycle();
+		for (unsigned address = 0; address < 256; address++)
+			if (BnoScan_GetBit(mainInfo.scanBitmap, address))
+				CHECK(BnoScan_GetBit(truth, address));		/* never an address which did not answer */
+		CHECK(mainInfo.scanCount <= sizeof(acks));
+		CHECK(mainInfo.scanProbed <= BNO_SCAN_ADDR_CNT);
+	}
+	for (unsigned i = 0; i < 6 * BNO_REC_CNT; i++)		/* with one record in three lost, six turns are enough here */
+		cycle();
+	CHECK(corruptedRecords > 20);
+	CHECK_EQ(mainInfo.scanState, BNO_SCAN_DONE);
+	CHECK_EQ(mainInfo.scanCount, sizeof(acks));
+	CHECK_EQ(acked_addresses(mainInfo.scanBitmap, list), sizeof(acks));
+	CHECK(memcmp(mainInfo.scanBitmap, truth, sizeof(truth)) == 0);
+	printf("  %u records of the turns were corrupted and ignored\n", corruptedRecords);
+
+	setup("scan transport: without corruption the whole result is on the main CPU one turn of the records (13 steps, 1.4 s) after the end of the scan");
+	for (unsigned i = 0; i < sizeof(acks); i++)
+		mock.scan[acks[i]] = MOCK_ACK;
+	run_probe();
+	run_scan();
+	for (unsigned i = 0; i < BNO_REC_CNT; i++)
+		cycle();
+	CHECK(memcmp(mainInfo.scanBitmap, truth, sizeof(truth)) == 0);
+	CHECK_EQ(mainInfo.scanState, BNO_SCAN_DONE);
+	CHECK_EQ(mainInfo.recordsSeen, (1u << BNO_REC_CNT) - 1u);
+}
+
+/* the scan has to come after the pressure sensor, the compass and the ambient light in the cycle of the surface mode, and the scheduler must not give it more than one step per cycle */
+static void t_scan_schedule(void)
+{
+	static char text[400000];
+	FILE *f = fopen("../../Small_CPU/Src/scheduler.c", "rb");
+	size_t n;
+	const char *function;
+	const char *pressure, *compass, *light, *probe, *tail;
+
+	setup("scheduler: the step of the scan is after the pressure sensor, the compass and the ambient light of the same cycle");
+	CHECK(f != NULL);
+	if (!f)
+		return;
+	n = fread(text, 1, sizeof(text) - 1, f);
+	fclose(f);
+	text[n] = 0;
+	function = strstr(text, "void scheduleSurfaceMode(void)");
+	CHECK(function != NULL);
+	if (!function)
+		return;
+	pressure = strstr(function, "pressure_update_alternating();");
+	compass = strstr(function, "compass_read();");
+	light = strstr(function, "adc_ambient_light_sensor_get_data();");
+	probe = strstr(function, "BnoProbe_Step();");
+	tail = strstr(function, "Evaluate tissues");
+	CHECK(pressure && compass && light && probe && tail);
+	if (!(pressure && compass && light && probe && tail))
+		return;
+	CHECK(pressure < compass && compass < light && light < probe && probe < tail);
+	CHECK(strstr(function, "counterPressure100msec * 100 + 20") != NULL);
+	CHECK(strstr(function, "counterCompass100msec * 100 + 50") != NULL);
+	CHECK(strstr(function, "counterAmbientLight100msec * 100 + 70") != NULL);
+	CHECK(strstr(probe - 120, "counterProbe100msec < 9 && ticksdiff >= Scheduler.counterProbe100msec * 100 + 75") != NULL);
+	CHECK(strstr(probe, "counterProbe100msec++;") != NULL && strstr(probe, "counterProbe100msec++;") < tail);		/* one step per cycle, at most 9 per second */
 }
 
 static void t_step_time(void)
@@ -1231,6 +1791,13 @@ int main(void)
 	t_scan_records();
 	t_scan_generation();
 	t_scan_guess();
+	t_scan_all_nack();
+	t_scan_known();
+	t_scan_faults();
+	t_scan_aborts();
+	t_scan_trigger();
+	t_scan_transport();
+	t_scan_schedule();
 	t_step_time();
 	t_helpers_alone();
 

@@ -38,7 +38,42 @@
   * probe is running. The probe which is started consumes the request, so the following frames with the request do nothing until the debug page was left for the
   * time. A request which is refused because the bus is not OK (not an OSTC 5, or global.I2C_SystemStatus not HAL_OK) is not consumed.
   *
-  * The result is sent to the main CPU as records (bnoProbeData.h), one per cycle, in turn.
+  * The result is sent to the main CPU as records (bnoProbeData.h), one per cycle, in turn: 13 records, 9 per second, a turn takes 1.44 s.
+  *
+  * Scan of the I2C bus (BNO_SCAN_*): which addresses acknowledge? It is a positive control of the probe (the known devices of the bus have to answer through the same helper
+  * as the BNO08x does, I2C_Probe_IsDeviceReadyTrials()) and a search for any other device, for example a gyro on another address than 0x4A and 0x4B.
+  * It starts with the step after the probe of the BNO08x ended, whatever its result, but not after BNO_RESULT_ABORTED and BNO_RESULT_BUS_FAULT, and it follows every rule of
+  * the probe: once per trigger, surface mode only, OSTC 5 only, only while global.I2C_SystemStatus is HAL_OK, stopped without access of the bus when the mode changes
+  * (compass calibration, dive, sleep), a time out or HAL_BUSY is one reset of the bus and the lock for the rest of the boot (BNO_SCAN_BUS_FAULT, the address is reported).
+  *  - Addresses: the 7 bit addresses 0x08 to 0x77, 112 addresses. Not scanned: 0x00 to 0x07 and 0x78 to 0x7F, which the I2C specification reserves (UM10204, table 5: general
+  *    call, START byte, CBUS, other bus formats, Hs-mode master codes, 10 bit addressing). The general call is the one with an effect on devices (the MCP3424 data sheet
+  *    describes General Call Reset and Latch), so it is not addressed. No address of 0x08 to 0x77 is left out: there is nothing in the address table of this RTE which an address
+  *    with the write bit and no data does anything to (see the devices below), and a scan which skips addresses cannot tell that nothing is there.
+  *  - Per address one HAL_I2C_IsDeviceReady(): START, the address with the write bit, ACK or NACK, STOP. 1 trial, time out 5 ms. No data byte is sent and nothing is read.
+  *  - Two addresses per step of the probe (BNO_SCAN_PER_STEP), 56 steps, that is 56 / 9 = 6.2 s (9 steps per second). A step is about 2 x 0.3 ms on the bus
+  *    (START, 9 bits at 88 kHz, STOP for each address). The probe of the BNO08x takes 13 steps at most, so a probe and its scan take 69 steps, 7.7 s at most, before the bus is left alone.
+  *    A bus fault ends the step at once, the bound of the reset is as for the probe. BNO_SCAN_MAX_MS stops the scan if the scheduler is so slow that the steps do not come.
+  *  - The step is the one of the probe (scheduler.c, 75 ms into the 100 ms cycle), which comes after the pressure sensor (20 ms), the compass (50 ms) and the ambient light
+  *    (70 ms) of the same cycle. All of them are blocking calls of the same loop and no transfer is started in an interrupt (the interrupt and DMA transfer functions of the HAL are not used),
+  *    so the scan never overlaps a transfer of another user. pressure_update_alternating() sends the conversion command, waits for the conversion (2 to 11 ms with HAL_Delay()) and reads the result in the same call: when
+  *    the step of the scan runs, no conversion of the pressure sensor is running and the result was read, the next conversion is started 45 ms later by the next cycle.
+  *    The scan does not run if global.I2C_SystemStatus is not HAL_OK, which is when the scheduler is about to repair the bus.
+  *  - Known devices on the bus (HAL address in i2c.h, 7 bit address after the dash), what an address with the write bit and no data can do to them:
+  *      LSM303AGR 0x19 (accelerometer) and 0x1E (magnetometer), LSM303D 0x1E: every write transfer of the data sheets (LSM303AGR DocID027765 rev 11, LSM303D DocID023312 rev 2) is
+  *        SAD+W, then the register address SUB, then data. Without SUB and data nothing is written. The data sheets do not describe an address only transfer: inference that it is ignored.
+  *      HMC5883L 0x1E (gen 1): the data sheet (Honeywell, form 900405 rev E) sets the address pointer with the byte after the address. Without it the pointer stays. Same inference.
+  *      MMA8452Q 0x1C (gen 1): data sheet rev 4.1: write is address, register address, data. No register is written without them (inference for the address only transfer).
+  *      MCP3424 0x68 (external ADC of gen 3): Microchip data sheet DS22088C: after the address with the write bit the device expects one configuration byte, and a conversion is
+  *        started by a configuration byte (5.3.3: "If the device receives a write command with a new configuration setting, the device immediately begins a new conversion").
+  *        Without the byte the configuration and a conversion which runs are not changed (inference from that statement). Not on the bus without an external sensor.
+  *      LTC2941 0x64 (battery gauge): Analog Devices data sheet rev. C: a write is address, command (register) byte, data. The alert response address 0x0C is used with a read bit
+  *        and the gauge does not drive the alert in this firmware (batteryGasGauge.c sets AL/CC to off, 0xF8 and 0xF9 in the control register), so scanning 0x0C does nothing to it.
+  *      MS5837 0x76 and MS5803 0x77 (pressure): the interface is command based (reset 0x1E, convert 0x40 to 0x5A, read ADC 0x00, read PROM 0xA0 to 0xAE, as pressure.c uses it).
+  *        An address only transfer has no command. The data sheets could not be read for this change, so this is inference. The scheduling above keeps it away from a conversion.
+  *      BNO08x 0x4A and 0x4B: the probe has addressed them with the same call before. The data sheet (1000-3927) was not read for this: inference that an address only write is harmless.
+  *    Devices which are not known are not known to be safe: an address with the write bit but no data is what an i2cdetect quick write does, and that is known to disturb
+  *    some EEPROMs. The repo has no I2C EEPROM, and the scan reports what it finds, it does not touch what it finds.
+  *  - The state and the bitmap are sent in the records BNO_REC_SCAN_*. The bitmap is monotonic while the scan runs, so a turn of records which mixes two steps is still true.
   ******************************************************************************
   */
 
@@ -52,6 +87,10 @@
 #include "gpio.h"
 #include "i2c.h"
 #include "bnoProbe.h"
+
+#define BNO_SCAN_PER_STEP			2u			/* addresses per step. 112 / 2 = 56 steps, at 9 steps per second 6.2 s */
+#define BNO_SCAN_TRIALS				1u			/* one start and one address per address */
+#define BNO_SCAN_MAX_MS				15000u		/* the scan is stopped after this time, whatever the scheduler did. 2.4 times the 6.2 s which it takes */
 
 #define BNO_SHTP_HEADER_SIZE		4u
 #define BNO_SHTP_READ_SIZE			128u		/* bytes of a read, as the common drivers of the BNO08x read. A read longer than the packet is padded with zeros by the BNO08x */
@@ -105,6 +144,7 @@ typedef struct {
 	uint8_t count;							/* addresses which acknowledged */
 	uint8_t faultAddress;					/* 7 bit address at which the bus fault was seen, 0: none */
 	uint8_t bitmap[BNO_SCAN_BITMAP_SIZE];	/* bit n: the address BNO_SCAN_FIRST_ADDR + n acknowledged */
+	uint32_t startTick;						/* time of the first step, for BNO_SCAN_MAX_MS */
 } SBnoScan;
 
 typedef struct {
@@ -114,6 +154,7 @@ typedef struct {
 	uint8_t reportActive;					/* the records are sent */
 	uint8_t nextRecord;
 	uint8_t armed;							/* a request starts a probe */
+	uint8_t scanWanted;						/* the scan follows the probe */
 	uint8_t busFaultLock;
 	uint32_t lastRequestTick;
 } SBnoProbe;
@@ -132,6 +173,12 @@ static void bnoProbe_finish(uint8_t result)
 {
 	bnoProbe.r.state = BNO_ST_IDLE;
 	bnoProbe.r.result = result;
+
+	if (bnoProbe.scanWanted && result != BNO_RESULT_ABORTED && result != BNO_RESULT_BUS_FAULT) {
+		bnoProbe.scan.state = BNO_SCAN_RUNNING;
+		bnoProbe.scan.startTick = HAL_GetTick();
+	}
+	bnoProbe.scanWanted = 0;
 }
 
 /* the bus did not answer as it should: reset it now, before the compass or the pressure sensor use it, and do not probe again */
@@ -140,6 +187,39 @@ static void bnoProbe_fault(void)
 	I2C_Probe_Recover();
 	bnoProbe.busFaultLock = 1;
 	bnoProbe_finish(BNO_RESULT_BUS_FAULT);
+}
+
+/* One step of the scan: up to BNO_SCAN_PER_STEP addresses, each one address with the write bit, no data, no read. Same handling of faults as in the probe */
+static void bnoScan_step(void)
+{
+	SBnoScan *scan = &bnoProbe.scan;
+	uint8_t n;
+
+	if (!bnoProbe_isAllowed() || HAL_GetTick() - scan->startTick > BNO_SCAN_MAX_MS) {
+		scan->state = BNO_SCAN_ABORTED;
+		return;
+	}
+
+	for (n = 0; n < BNO_SCAN_PER_STEP && scan->next < BNO_SCAN_ADDR_CNT; n++) {
+		uint8_t address = BNO_SCAN_FIRST_ADDR + scan->next;
+		I2C_ProbeStatus_t status = I2C_Probe_IsDeviceReadyTrials(address << 1, BNO_SCAN_TRIALS);
+
+		if (status == I2C_PROBE_FAULT) {
+			scan->faultAddress = address;
+			I2C_Probe_Recover();
+			bnoProbe.busFaultLock = 1;
+			scan->state = BNO_SCAN_BUS_FAULT;
+			return;
+		}
+		if (status == I2C_PROBE_OK) {
+			BnoScan_SetBit(scan->bitmap, address);
+			scan->count++;
+		}
+		scan->next++;
+	}
+
+	if (scan->next >= BNO_SCAN_ADDR_CNT)
+		scan->state = BNO_SCAN_DONE;
 }
 
 static uint8_t bnoProbe_ackNoShtpResult(void)
@@ -378,6 +458,8 @@ void BnoProbe_Step(void)
 				break;
 			}
 		}
+	} else if (bnoProbe.scan.state == BNO_SCAN_RUNNING) {
+		bnoScan_step();
 	}
 
 	if (bnoProbe.reportActive)
@@ -404,6 +486,7 @@ void BnoProbe_Request(void)
 		memset(&bnoProbe.scan, 0, sizeof(bnoProbe.scan));
 		bnoProbe.scanGeneration++;
 		bnoProbe.r.result = BNO_RESULT_NOT_ALLOWED;
+		bnoProbe.scanWanted = 0;
 		bnoProbe.nextRecord = 0;
 		bnoProbe.reportActive = 1;
 		return;
@@ -414,6 +497,7 @@ void BnoProbe_Request(void)
 	bnoProbe.scanGeneration++;
 	bnoProbe.r.state = BNO_ST_ADDR_4A;
 	bnoProbe.r.result = BNO_RESULT_RUNNING;
+	bnoProbe.scanWanted = 1;
 	bnoProbe.nextRecord = 0;				/* the next record is the summary, it tells the main CPU that a new probe started */
 	bnoProbe.armed = 0;
 	bnoProbe.reportActive = 1;
@@ -423,11 +507,18 @@ void BnoProbe_Abort(void)
 {
 	if (bnoProbe.r.state != BNO_ST_IDLE)
 		bnoProbe_finish(BNO_RESULT_ABORTED);
+	if (bnoProbe.scan.state == BNO_SCAN_RUNNING)
+		bnoProbe.scan.state = BNO_SCAN_ABORTED;
 }
 
 uint8_t BnoProbe_GetResult(void)
 {
 	return bnoProbe.r.result;
+}
+
+uint8_t BnoProbe_GetScanState(void)
+{
+	return bnoProbe.scan.state;
 }
 
 uint8_t BnoProbe_IsRunning(void)

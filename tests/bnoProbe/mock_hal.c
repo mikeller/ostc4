@@ -12,6 +12,9 @@ void mock_reset(void)
 	mock.initResult = HAL_OK;
 	mock.sda = GPIO_PIN_SET;
 	mock.readDurationMs = 14;		/* 129 bytes at 88 kHz */
+	for (unsigned i = 0; i < sizeof(mock.scan) / sizeof(mock.scan[0]); i++)
+		mock.scan[i] = MOCK_NACK;
+	mock.scanTrialsMin = 0xFFFFFFFFu;
 }
 
 void mock_advance(uint32_t ms)
@@ -30,6 +33,14 @@ void mock_queue_packet(const uint8_t *data, unsigned len)
 
 static void mock_log(char type, uint16_t addr, uint16_t size, const uint8_t *data)
 {
+	if (mock.scanPhase) {
+		if (type == 'R')
+			type = 'Q';
+		else if (type == 'W')
+			type = 'X';
+		else if (type == 'r')
+			type = 'y';
+	}
 	mock.counts[(unsigned char)type]++;
 	if (mock.numLog < MOCK_LOG_SIZE) {
 		MockEvent *e = &mock.log[mock.numLog++];
@@ -76,9 +87,20 @@ HAL_StatusTypeDef HAL_I2C_IsDeviceReady(I2C_HandleTypeDef *hi2c, uint16_t DevAdd
 	mock.lastTrials = Trials;
 	mock.lastTimeout = Timeout;
 	mock_log('R', DevAddress, 0, NULL);
+	if (mock.scanPhase) {
+		if (Trials < mock.scanTrialsMin)
+			mock.scanTrialsMin = Trials;
+		if (Trials > mock.scanTrialsMax)
+			mock.scanTrialsMax = Trials;
+		if (Timeout > mock.scanTimeoutMax)
+			mock.scanTimeoutMax = Timeout;
+	}
 	if (hi2c->State != HAL_I2C_STATE_READY || hi2c->Lock == HAL_LOCKED)
 		return HAL_BUSY;
-	outcome = DevAddress == 0x94 ? mock.ready[0] : DevAddress == 0x96 ? mock.ready[1] : MOCK_NACK;
+	if (mock.scanPhase)
+		outcome = (DevAddress & 1u) == 0u && DevAddress < 256u ? mock.scan[DevAddress >> 1] : MOCK_NACK;
+	else
+		outcome = DevAddress == 0x94 ? mock.ready[0] : DevAddress == 0x96 ? mock.ready[1] : MOCK_NACK;
 	mock_time(outcome == MOCK_NACK || outcome == MOCK_ACK ? 1 : 30);
 	return mock_outcome(hi2c, outcome, 1);
 }

@@ -17,10 +17,11 @@ typedef enum {
 
 #define MOCK_PACKET_SIZE	(128u)
 #define MOCK_MAX_PACKETS	(16u)
-#define MOCK_LOG_SIZE		(256u)
+#define MOCK_LOG_SIZE		(1024u)
 
 typedef struct {
-	char type;				/* 'R' IsDeviceReady, 'W' transmit, 'r' receive, 'D' deinit, 'I' init, 'G' GPIO write, 'F' digital filter */
+	char type;				/* 'R' IsDeviceReady, 'W' transmit, 'r' receive, 'D' deinit, 'I' init, 'G' GPIO write, 'F' digital filter.
+							 * While scanPhase is set: 'Q' IsDeviceReady, 'X' transmit, 'y' receive */
 	uint16_t addr;
 	uint16_t size;
 	uint8_t data[8];		/* first bytes of a write */
@@ -35,6 +36,11 @@ typedef struct {
 	unsigned numPackets;						/* queued answers; after them the device answers with idleByte */
 	uint8_t idleByte;
 	HAL_StatusTypeDef initResult;				/* result of HAL_I2C_Init */
+	uint8_t scanPhase;							/* set by the test while the step is the one of the address scan: the accesses are logged and counted as 'Q', 'X' and 'y' */
+	MockOutcome scan[128];						/* IsDeviceReady in the scan phase, by 7 bit address (all MOCK_NACK after mock_reset()) */
+	uint32_t scanTrialsMin;						/* Trials and Timeout of the calls in the scan phase */
+	uint32_t scanTrialsMax;
+	uint32_t scanTimeoutMax;
 	GPIO_PinState sda;
 	unsigned readDurationMs;					/* time of one read of 128 bytes */
 	uint32_t lastTrials;						/* Trials and Timeout of the last call of HAL_I2C_IsDeviceReady() */

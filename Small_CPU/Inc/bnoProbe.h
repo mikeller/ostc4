@@ -26,14 +26,15 @@
 /* Called for every frame from the main CPU which asks for a probe, from scheduleSpecial_Evaluate_DataSendToSlave() */
 void BnoProbe_Request(void);
 
-/* One step of the probe, called once per 100 ms cycle of the surface mode */
+/* One step of the probe and then of the address scan which follows it, called once per 100 ms cycle of the surface mode */
 void BnoProbe_Step(void);
 
-/* Stops a probe which is running, called when the surface mode is entered. Does not touch the bus */
+/* Stops a probe and a scan which are running, called when the surface mode is entered. Does not touch the bus */
 void BnoProbe_Abort(void);
 
 /* Result code (BNO_RESULT_*) and the state of the bus fault lock, for the tests */
 uint8_t BnoProbe_GetResult(void);
+uint8_t BnoProbe_GetScanState(void);		/* BNO_SCAN_* */
 uint8_t BnoProbe_IsRunning(void);
 uint8_t BnoProbe_IsLocked(void);
 
