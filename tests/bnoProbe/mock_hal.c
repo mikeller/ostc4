@@ -73,8 +73,8 @@ HAL_StatusTypeDef HAL_I2C_IsDeviceReady(I2C_HandleTypeDef *hi2c, uint16_t DevAdd
 {
 	MockOutcome outcome;
 
-	(void)Trials;
-	(void)Timeout;
+	mock.lastTrials = Trials;
+	mock.lastTimeout = Timeout;
 	mock_log('R', DevAddress, 0, NULL);
 	if (hi2c->State != HAL_I2C_STATE_READY || hi2c->Lock == HAL_LOCKED)
 		return HAL_BUSY;

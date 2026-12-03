@@ -37,6 +37,8 @@ typedef struct {
 	HAL_StatusTypeDef initResult;				/* result of HAL_I2C_Init */
 	GPIO_PinState sda;
 	unsigned readDurationMs;					/* time of one read of 128 bytes */
+	uint32_t lastTrials;						/* Trials and Timeout of the last call of HAL_I2C_IsDeviceReady() */
+	uint32_t lastTimeout;
 
 	/* state */
 	unsigned nextPacket;

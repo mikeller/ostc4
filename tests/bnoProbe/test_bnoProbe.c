@@ -1004,6 +1004,23 @@ static void t_helpers_alone(void)
 	CHECK_EQ(I2C_Probe_IsDeviceReady(0x94), I2C_PROBE_FAULT);
 	CHECK_EQ(global.I2C_SystemStatus, HAL_OK);
 	CHECK_EQ(i2c_errors, 0);
+
+	setup("IsDeviceReady with the number of trials of the caller: 2 for the BNO08x, any other for an address scan");
+	mock.ready[0] = MOCK_NACK;
+	CHECK_EQ(I2C_Probe_IsDeviceReady(0x94), I2C_PROBE_NACK);
+	CHECK_EQ(mock.lastTrials, 2);
+	CHECK_EQ(mock.lastTimeout, 5);
+	CHECK_EQ(I2C_Probe_IsDeviceReadyTrials(0x94, 1), I2C_PROBE_NACK);
+	CHECK_EQ(mock.lastTrials, 1);
+	CHECK_EQ(mock.lastTimeout, 5);
+	mock.ready[0] = MOCK_ACK;
+	CHECK_EQ(I2C_Probe_IsDeviceReadyTrials(0x94, 1), I2C_PROBE_OK);
+	mock.ready[0] = MOCK_TIMEOUT_LOCKED;
+	CHECK_EQ(I2C_Probe_IsDeviceReadyTrials(0x94, 1), I2C_PROBE_FAULT);
+	CHECK_EQ(I2C_Probe_IsDeviceReadyTrials(0x94, 1), I2C_PROBE_FAULT);			/* the handle is still locked: HAL_BUSY */
+	CHECK_EQ(global.I2C_SystemStatus, HAL_OK);
+	CHECK_EQ(i2c_errors, 0);
+
 	/* a NACK which leaves the handle in the wrong state is a fault */
 	I2cHandle.State = HAL_I2C_STATE_BUSY_TX;
 	CHECK_EQ(I2C_Probe_Classify(HAL_ERROR), I2C_PROBE_FAULT);

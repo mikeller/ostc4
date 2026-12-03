@@ -58,6 +58,7 @@ typedef enum {
 } I2C_ProbeStatus_t;
 
 I2C_ProbeStatus_t I2C_Probe_IsDeviceReady(uint16_t DevAddress);
+I2C_ProbeStatus_t I2C_Probe_IsDeviceReadyTrials(uint16_t DevAddress, uint32_t Trials);
 I2C_ProbeStatus_t I2C_Probe_Transmit(uint16_t DevAddress, uint8_t *pData, uint16_t Size);
 I2C_ProbeStatus_t I2C_Probe_Receive(uint16_t DevAddress, uint8_t *pData, uint16_t Size);
 void I2C_Probe_Recover(void);

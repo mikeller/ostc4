@@ -152,9 +152,15 @@ static I2C_ProbeStatus_t I2C_Probe_Classify(HAL_StatusTypeDef status)
 	return I2C_PROBE_FAULT;
 }
 
+/* Address and write bit, no data byte. DevAddress is the HAL address (7 bit address shifted left). Each trial is one start and one address on the bus */
+I2C_ProbeStatus_t I2C_Probe_IsDeviceReadyTrials(uint16_t DevAddress, uint32_t Trials)
+{
+	return I2C_Probe_Classify(HAL_I2C_IsDeviceReady(&I2cHandle, DevAddress, Trials, I2C_PROBE_READY_TIMEOUT_MS));
+}
+
 I2C_ProbeStatus_t I2C_Probe_IsDeviceReady(uint16_t DevAddress)
 {
-	return I2C_Probe_Classify(HAL_I2C_IsDeviceReady(&I2cHandle, DevAddress, I2C_PROBE_READY_TRIALS, I2C_PROBE_READY_TIMEOUT_MS));
+	return I2C_Probe_IsDeviceReadyTrials(DevAddress, I2C_PROBE_READY_TRIALS);
 }
 
 I2C_ProbeStatus_t I2C_Probe_Transmit(uint16_t DevAddress, uint8_t *pData, uint16_t Size)
