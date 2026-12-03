@@ -27,6 +27,7 @@
 #ifndef DATA_EXCHANGE_H
 #define DATA_EXCHANGE_H
 
+#include <stddef.h>
 #include "data_central.h"
 #include "settings.h"
 #include "stm32f4xx_hal.h"
@@ -194,7 +195,7 @@ typedef struct
 		float	extADC_voltage[3];
 		uint16_t CO2_ppm;
 		uint16_t CO2_signalStrength;
-		uint16_t externalInterface_CmdAnswer;
+		uint8_t bnoProbe_B[2];									/* part of the BNO08x probe record (was externalInterface_CmdAnswer, which nothing used), see bnoProbeData.h */
 		uint8_t	alignmentdummy;
 		uint8_t externalInterface_SensorID;						/* Used to identify how to read the sensor data array */
 		uint8_t sensor_data[EXTIF_SENSOR_INFO_SIZE];			/* sensor specific data array. Content may vary from sensor type to sensor type */
@@ -280,8 +281,7 @@ typedef struct
 
 	uint8_t accidentFlags;
 	uint8_t sensorErrors;
-	uint8_t spare2;
-	uint8_t spare3;
+	uint8_t bnoProbe_A[2];									/* part of the BNO08x probe record (was spare2 and spare3), see bnoProbeData.h */
 
 	SExchangeData data[2];
 	SDataExchangeFooter footer;
@@ -348,7 +348,7 @@ typedef struct
 	uint8_t revisionHardware;
 	uint8_t revisionCRCx0x7A;
 	uint8_t displayVersion;
-	uint8_t spare1_4;
+	uint8_t bnoProbeRequest;								/* BNO_PROBE_REQUEST while the debug page asks for a BNO08x probe (was spare1_4), see bnoProbeData.h */
 
 	uint8_t setAccidentFlag;
 	uint8_t spare2_1;
@@ -361,6 +361,17 @@ typedef struct
 	uint8_t CRC_feature_by_SPI[4];
 } SDataReceiveFromMaster;
 
+
+/* The structures are exchanged between the main CPU (STM32F429) and the RTE (STM32F411) as they are. Both are compiled with the same ABI, the sizes and the offsets of
+ * the fields which carry the BNO08x probe have to be the same as before the probe was added. */
+_Static_assert(sizeof(SExchangeData) == 576u, "Size of SExchangeData changed");
+_Static_assert(sizeof(SDataExchangeSlaveToMaster) == 1184u, "Size of SDataExchangeSlaveToMaster changed");
+_Static_assert(sizeof(SDataReceiveFromMaster) == 1184u, "Size of SDataReceiveFromMaster changed");
+_Static_assert(offsetof(SDataExchangeSlaveToMaster, bnoProbe_A) == 22u, "Offset of bnoProbe_A changed");
+_Static_assert(offsetof(SDataExchangeSlaveToMaster, data) == 24u, "Offset of data changed");
+_Static_assert(offsetof(SExchangeData, bnoProbe_B) == 480u, "Offset of bnoProbe_B changed");
+_Static_assert(offsetof(SDataReceiveFromMaster, bnoProbeRequest) == 19u, "Offset of bnoProbeRequest changed");
+_Static_assert(offsetof(SDataReceiveFromMaster, data) == 24u, "Offset of data changed");
 
 /* Size of Transmission buffer */
 #define EXCHANGE_BUFFERSIZE			(sizeof(SDataExchangeSlaveToMaster) - 2)
