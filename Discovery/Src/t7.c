@@ -52,6 +52,9 @@
 #include "vpm.h"
 #include "cavemode.h"
 #include "compass_rose.h"
+#ifdef HAVE_DEBUG_VIEW
+#include "bnoProbeView.h"
+#endif
 
 #define TIMER_ACTION_DELAY_S 10
 
@@ -1435,7 +1438,9 @@ extern uint32_t base_tempLightLevel;
  *    3    500  <=792  303  331  result and address, SH-2 version
  *    4    500  <=813  331  359  part number (hex) and build number, or the number of reads and what was seen
  * The area is free: the ink of the battery in percent ends at y = 244, the ink of the label "Light" is in x 403 to 493 and starts at y = 318, the ink of the value of the
- * light starts at y = 365. Lines 3 and 4 are at x >= 500 because of the label "Light". Line 4 is wider than the screen only for a build number of 10 digits. */
+ * light starts at y = 365. Lines 3 and 4 are at x >= 500 because of the label "Light". Line 4 is wider than the screen only for a build number of 10 digits.
+ * When the BNO08x sent no packet, lines 1 and 2 are empty and t7_showI2cScan() uses them for the guess and the legend of the I2C scan, which has its state and its list at the
+ * right of the battery, x 692 to 799 and y 101 to 241 (bnoProbeView.h). */
 #define T7_BNO_X_RAW		400
 #define T7_BNO_X_TEXT		500
 #define T7_BNO_Y_FIRST		247
@@ -1457,6 +1462,33 @@ static void t7_showBnoRaw(char prefix, const uint8_t *raw, uint16_t y)
         pos += snprintf(&text[pos], sizeof(text) - pos, "%02X", raw[i]);
     }
     Gfx_write_label_var(&t7screen, T7_BNO_X_RAW, 799, y, &FontT24, CLUT_Font020, text);
+}
+
+/* Result of the scan of the I2C bus (see bnoProbeView.h for the place): the state and the acknowledged addresses in the strip at the right of the battery, unknown addresses with a "?"
+ * and in red. If the BNO08x sent no packet, the places of its raw packets are free and show the names which the address table gives to the known addresses, and a legend. */
+static void t7_showI2cScan(const SBnoProbeInfo *info)
+{
+    char text[BNO_VIEW_TEXT_SIZE];
+    char lines[BNO_VIEW_LIST_LINES][BNO_VIEW_TEXT_SIZE];
+    uint8_t unknown[BNO_VIEW_LIST_LINES];
+    uint8_t count;
+    uint8_t i;
+
+    if (!(info->recordsSeen & 1u << BNO_REC_SCAN_SUMMARY))
+        return;
+
+    BnoView_StateText(info, text);
+    Gfx_write_label_var(&t7screen, BNO_VIEW_STRIP_X, BNO_VIEW_RIGHT, BNO_VIEW_STRIP_Y, &FontT24, info->scanState == BNO_SCAN_BUS_FAULT ? CLUT_WarningRed : CLUT_Font020, text);
+
+    count = BnoView_ListLines(info, lines, unknown);
+    for (i = 0; i < count; i++)
+        Gfx_write_label_var(&t7screen, BNO_VIEW_STRIP_X, BNO_VIEW_RIGHT, BNO_VIEW_STRIP_Y + (i + 1) * BNO_VIEW_LINE_PITCH, &FontT24, unknown[i] ? CLUT_WarningRed : CLUT_Font020, lines[i]);
+
+    if (info->firstKind == BNO_KIND_NONE && info->lastRead == 0) {
+        if (BnoView_GuessText(info, text))
+            Gfx_write_label_var(&t7screen, BNO_VIEW_WIDE_X, BNO_VIEW_RIGHT, BNO_VIEW_GUESS_Y, &FontT24, CLUT_Font020, text);
+        Gfx_write_label_var(&t7screen, BNO_VIEW_WIDE_X, BNO_VIEW_RIGHT, BNO_VIEW_LEGEND_Y, &FontT24, CLUT_Font020, BNO_VIEW_LEGEND);
+    }
 }
 
 static void t7_showBnoProbe(void)
@@ -1540,6 +1572,8 @@ static void t7_showBnoProbe(void)
         t7_showBnoRaw('F', info->firstRaw, T7_BNO_Y_FIRST);
     if (info->lastRead)
         t7_showBnoRaw('L', info->lastRaw, T7_BNO_Y_LAST);
+
+    t7_showI2cScan(info);
 }
 #endif
 
