@@ -106,7 +106,7 @@ distclean:: clean packer_clean
 	$(RM) -f Release/OSTC4update_*.bin
 
 test:
-	@echo "No tests defined"
+	$(MAKE) -C tests/state_ids
 
 include arm_build_tools.mk
 
