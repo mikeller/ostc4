@@ -58,6 +58,10 @@
 #define PageDive 2
 
 
+/* The dive and surface menus share page numbers (see PAGE_SURF_XTRA and PAGE_DIVE_XTRA).
+   Some state IDs of the two modes therefore have the same value. The intentional pairs are
+   listed in tests/state_ids/check_state_ids.c, which fails on any other duplicate ID. */
+
  /* Page number for Tab usage */
 #define PAGE_COM_OC				1
 #define PAGE_COM_CC				2
