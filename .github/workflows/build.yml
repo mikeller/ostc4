@@ -1,7 +1,6 @@
 name: Build the OSTC 4/5 Firmware
 
-permissions:
-  contents: write
+permissions: {}
 
 on:
   push:
@@ -14,14 +13,28 @@ env:
   BUILD_TOOLS_DIR: ${{ github.workspace }}/tools
 
 jobs:
-  build:
+  test:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
 
     steps:
-    - name: get container ready for build
-      run: |
-        sudo apt-get -y update
+    - name: checkout sources
+      uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
 
+    - name: run the host tests
+      run: |
+        make test
+
+  build:
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+
+    steps:
     - name: checkout sources
       uses: actions/checkout@v7.0.1
       with:
