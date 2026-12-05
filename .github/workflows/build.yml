@@ -35,10 +35,6 @@ jobs:
       contents: write
 
     steps:
-    - name: get container ready for build
-      run: |
-        sudo apt-get -y update
-
     - name: checkout sources
       uses: actions/checkout@v7.0.1
       with:
