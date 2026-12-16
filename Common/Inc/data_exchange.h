@@ -61,6 +61,12 @@
 
 #define PRESSURE_BOTTLE_CNT			(0x2u)		/* Number of bottle information (max 255 bar) */
 
+/* Bit flags for different sensor types provided by Sentinel or Red Head/Bare */
+#define SENTINEL_O2			0x01
+#define SENTINEL_CO2		0x02
+#define SENTINEL_PRESSURE	0x04
+#define SENTINEL_TEMPSTICK	0x08
+
 enum MODE
 {
 	MODE_SURFACE	= 0,

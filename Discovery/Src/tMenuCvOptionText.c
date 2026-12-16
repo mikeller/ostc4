@@ -40,17 +40,8 @@
 /* Exported functions --------------------------------------------------------*/
 
 
-static refreshFunc_t refreshFctPointerTable[MAXLINES];		/* function pointer for refresh */
-static uint8_t activeLines = 0;									/* number of active lines */
 
-refreshFunc_t* tMCvOptText_GetTable()
-{
-	return refreshFctPointerTable;
-}
-uint8_t tMCvOptText_GetTableItemCnt()
-{
-	return activeLines;
-}
+
 
 uint8_t tMCvOptText_refreshCompass(char* pText)
 {
@@ -251,140 +242,12 @@ uint8_t tMCvOptText_refreshGNSS(char* pText)
 	return strlen(pText);
 }
 
-
-uint8_t tMCvOptText_BuildDynamicContentList()
+uint8_t tMCvOptText_refreshNext(char* pText)
 {
-	uint8_t cvOptIndex = 0;
-	uint8_t CvOptAvailable = 0;
-	uint8_t index = 0;
-	uint8_t SensorActive[SENSOR_END];
-
-	uint8_t diluentId = 0;
-	uint8_t o2Id = 0;
-
-	SSettings *settings = settingsGetPointer();
-
-	memset(SensorActive, 0, sizeof(SensorActive));
-	activeLines = 0;
-
-	DataEX_helper_Get_ID_Of_O2_Diluent(&o2Id, &diluentId);
-
-	for (index = 0; index < EXT_INTERFACE_SENSOR_CNT; index++)
-	{
-		switch(settings->ext_sensor_map[index])
-		{
-			case SENSOR_ANALOG:	SensorActive[SENSOR_ANALOG] = 1;
-				break;
-			case SENSOR_SENTINEL:
-			case SENSOR_DIGO2M:	SensorActive[SENSOR_DIGO2] = 1;
-				break;
-			case SENSOR_CO2:
-			case SENSOR_SENTINEL_CO2: SensorActive[SENSOR_CO2] = 1;
-				break;
-#if defined ENABLE_GNSS_INTERNAL || defined ENABLE_GNSS_EXTERN
-			case SENSOR_GNSS:	SensorActive[SENSOR_GNSS] = 1;
-				break;
-#endif
-#ifdef ENABLE_HUD_SUPPORT
-			case SENSOR_HUD:	SensorActive[SENSOR_HUD] = 1;
-				break;
-#endif
-#ifdef ENABLE_SENTINEL_MODE
-			case SENSOR_VIRTUAL_PRESSURE: SensorActive[SENSOR_VIRTUAL_PRESSURE] = 1;
-				break;
-			case SENSOR_VIRTUAL_TEMPSTICK: SensorActive[SENSOR_VIRTUAL_TEMPSTICK] = 1;
-				break;
-#endif
-			default:
-				break;
-		}
-	}
-
-	do
-	{
-		CvOptAvailable = 0;
-		switch(cvOptIndex)
-		{
-			case CVOPT_Compass:	if((!t3_customview_disabled(CVIEW_T3_Compass, 0)) || (!t3_customview_disabled(CVIEW_T3_Navigation, 0)) || (!t7_customview_disabled(CVIEW_Compass)))
-								{
-									refreshFctPointerTable[activeLines] = tMCvOptText_refreshCompass;
-									CvOptAvailable = 1;
-								}
-				break;
-			case CVOPT_CompassStyle: if((!t3_customview_disabled(CVIEW_T3_Compass, 0)) || (!t3_customview_disabled(CVIEW_T3_Navigation, 0)) || (!t7_customview_disabled(CVIEW_Compass)))
-								{
-									refreshFctPointerTable[activeLines] = tMCvOptText_refreshCompassStyle;
-									CvOptAvailable = 1;
-								}
-				break;
-			case CVOPT_Timer:  if(!t7_customview_disabled(CVIEW_Timer))
-								{
-									refreshFctPointerTable[activeLines] = tMCvOptText_refreshTimer;
-									CvOptAvailable = 1;
-								}
-				break;
-			case CVOPT_O2_Sensor: if((SensorActive[SENSOR_ANALOG]) || (SensorActive[SENSOR_DIGO2]))
-								{
-									refreshFctPointerTable[activeLines] = tMCvOptText_refreshO2;
-									CvOptAvailable = 1;
-								}
-				break;
-			case CVOPT_CO2_Sensor: 	if(SensorActive[SENSOR_CO2])
-									{
-										refreshFctPointerTable[activeLines] = tMCvOptText_refreshCO2;
-										CvOptAvailable = 1;
-									}
-				break;
-			case CVOPT_HUD:			if(SensorActive[SENSOR_HUD])
-									{
-										refreshFctPointerTable[activeLines] = tMCvOptText_refreshHUD;
-										CvOptAvailable = 1;
-									}
-				break;
-			case CVOPT_Pressure_Sensor: if((SensorActive[SENSOR_VIRTUAL_PRESSURE]) && ((o2Id != 0) || (diluentId != 0)))
-										{
-											refreshFctPointerTable[activeLines] = tMCvOptText_refreshPressure;
-											CvOptAvailable = 1;
-										}
-				break;
-			case CVOPT_Tempstick: 	if(SensorActive[SENSOR_VIRTUAL_TEMPSTICK])
-									{
-										refreshFctPointerTable[activeLines] = tMCvOptText_refreshTempstick;
-										CvOptAvailable = 1;
-									}
-				break;
-#ifdef ENABLE_CAVEMODE
-			case CVOPT_Cave:		if(!t7_customview_disabled(CVIEW_Cave))
-									{
-										refreshFctPointerTable[activeLines] = tMCvOptText_refreshCave;
-										CvOptAvailable = 1;
-									}
-				break;
-#endif
-#if defined ENABLE_GNSS_INTERNAL || defined ENABLE_GNSS_EXTERN
-			case CVOPT_GNSS:		if(SensorActive[SENSOR_GNSS])
-									{
-										refreshFctPointerTable[activeLines] = tMCvOptText_refreshGNSS;
-										CvOptAvailable = 1;
-									}
-				break;
-#endif
-			default:
-				break;
-		}
-		if(CvOptAvailable)
-		{
-			tMCvOption_SetOpenFnct(cvOptIndex,activeLines);
-			activeLines++;
-		}
-		cvOptIndex++;
-	} while((activeLines < MAXLINES) && (cvOptIndex != CVOPT_END));
-
-	for(index = activeLines; index < MAXLINES; index++)	/* delete pointers not in use */
-	{
-		tMCvOption_SetOpenFnct(CVOPT_END, index);
-	}
-	return activeLines;
+	uint8_t textPointer = 0;
+	textPointer += snprintf(&pText[textPointer],20,"%c%c", TXT_2BYTE, TXT2BYTE_ButtonNext);
+	pText[textPointer] = 0;
+	return strlen(pText);
 }
 
 

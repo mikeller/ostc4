@@ -41,13 +41,9 @@
 #include "logbook_miniLive.h"
 
 
-static openFunc_t openFctPointerTable[MAXLINES];		/* function pointer for refresh */
 
 /* Private function prototypes -----------------------------------------------*/
-static void openEdit_Timer(void);
-void openEdit_Compass(void);
-static void openEdit_Cave(void);
-static void openEdit_GNSS(void);
+
 /* openEdit_CompassStyle is non-static (declared in tMenuEditCvOption.h) so the
    dive-mode Xtra menu can open the Compass Style page during a dive. */
 
@@ -76,44 +72,6 @@ static uint8_t OnAction_SaveTarget(uint32_t editId, uint8_t blockNumber, uint8_t
 /* Exported functions --------------------------------------------------------*/
 
 
-void tMCvOption_SetOpenFnct(uint8_t cvOptId, uint8_t index)
-{
-	if(index < MAXLINES)
-	{
-		switch(cvOptId)
-		{
-			case CVOPT_Compass:	openFctPointerTable[index] = openEdit_Compass;
-				break;
-			case CVOPT_CompassStyle: openFctPointerTable[index] = openEdit_CompassStyle;
-				break;
-			case CVOPT_Timer: openFctPointerTable[index] = openEdit_Timer;
-				break;
-			case CVOPT_END: openFctPointerTable[index] = NULL;
-				break;
-			case CVOPT_O2_Sensor: openFctPointerTable[index] = openEdit_SensorsO2;
-				break;
-			case CVOPT_CO2_Sensor: openFctPointerTable[index] = openEdit_SensorsCO2;
-				break;
-			case CVOPT_HUD: openFctPointerTable[index] = openEdit_SensorsHUD;
-				break;
-			case CVOPT_Cave: openFctPointerTable[index] = openEdit_Cave;
-				break;
-			case CVOPT_GNSS: openFctPointerTable[index] = openEdit_GNSS;
-				break;
-			default:
-				break;
-		}
-	}
-}
-
-
-void openEdit_CvOption(uint8_t line)
-{
-    if(openFctPointerTable[line - 1] != NULL)
-    {
-    	openFctPointerTable[line  - 1]();
-    }
-}
 
 /* Private functions ---------------------------------------------------------*/
 
@@ -321,7 +279,7 @@ uint8_t OnAction_InertiaLevel	(uint32_t editId, uint8_t blockNumber, uint8_t dig
     return UPDATE_DIVESETTINGS;
 }
 
-static void openEdit_Timer(void)
+void openEdit_Timer(void)
 {
     SSettings *settings = settingsGetPointer();
 
@@ -344,7 +302,7 @@ static void openEdit_Timer(void)
     startEdit();
 }
 
-static void openEdit_Cave(void)
+void openEdit_Cave(void)
 {
     SSettings *settings = settingsGetPointer();
 
@@ -401,7 +359,7 @@ static void update_CoordLineContent(const SGnssCoord* pCoord, uint32_t lineID)
 	 tMenuEdit_newInput(lineID, preComma[0], postComma[0], preComma[1], postComma[1]);
 }
 
-static void openEdit_GNSS(void)
+void openEdit_GNSS(void)
 {
     SSettings *pSettings = settingsGetPointer();
     uint8_t textIndex = 0;

@@ -53,6 +53,7 @@
 #include "tMenuCustom.h"
 #include "tStructure.h"
 #include "cavemode.h"
+#include "tMenuCvOption.h"
 
 /* Private types -------------------------------------------------------------*/
 #define MAXPAGES 		12
@@ -297,6 +298,18 @@ void disableLine(uint32_t lineId)
 	if((idList.page < MAXPAGES) && (idList.line < MAXLINES))
 	{
 		menu.disableLineMask[idList.page] |= (1 << idList.line);
+	}
+}
+
+void disableLineOfMenu(uint32_t menuId, uint8_t line)
+{
+	SStateList idList;
+
+	get_idSpecificStateList(menuId, &idList);
+
+	if((idList.page < MAXPAGES) && (line < MAXLINES))
+	{
+		menu.disableLineMask[idList.page] |= (1 << line);
 	}
 }
 
@@ -778,7 +791,7 @@ void tM_build_pages(void)
     id = tMCustom_refresh(0, text, &tabPosition, subtext);
     tM_build_page(id, text, tabPosition, subtext);
 
-    tMCvOptText_BuildDynamicContentList();
+    tMCvOption_BuildDynamicContentList();
     id = tMCvOption_refresh(0, text, &tabPosition, subtext);
     tM_build_page(id, text, tabPosition, subtext);
 }

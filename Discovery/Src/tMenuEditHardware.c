@@ -41,7 +41,7 @@
 #include "tInfoSensor.h"
 #include "tComm.h"
 #include "data_exchange_main.h"
-#include "tMenuCvOptionText.h"
+#include "tMenuCvOption.h"
 #include "hud.h"
 
 
@@ -218,7 +218,7 @@ void refresh_O2Sensors(void)
 		}
 		if(pSettings->ext_sensor_map[0] != SENSOR_SEARCH)
 		{
-			index = tMCvOptText_BuildDynamicContentList();
+			index = tMCvOption_BuildDynamicContentList();
 			tM_setLinesForPage(StMOption, index);
 			openEdit_Sensors(SENSOR_NONE);
 		}
