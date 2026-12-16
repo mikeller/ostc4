@@ -34,32 +34,12 @@
 	*/
 #include <stdint.h>
 
-enum CVOPTIONS						/* the order defines the priority as well */
-{
-		CVOPT_Compass = 0,
-		CVOPT_CompassStyle,
-		CVOPT_HUD,
-		CVOPT_O2_Sensor,
-		CVOPT_CO2_Sensor,
-		CVOPT_GNSS,
-		CVOPT_Pressure_Sensor,
-		CVOPT_Tempstick,
-		CVOPT_Cave,
-		CVOPT_Timer,
-		CVOPT_END
-};
-
-typedef uint8_t (*refreshFunc_t)(char *);
 
 /* Exported variables --------------------------------------------------------*/
 
 
 
 /* Exported functions --------------------------------------------------------*/
-
-uint8_t tMCvOptText_BuildDynamicContentList();
-refreshFunc_t* tMCvOptText_GetTable();
-uint8_t tMCvOptText_GetTableItemCnt();
 
 uint8_t tMCvOptText_refreshCompass(char* pText);
 uint8_t tMCvOptText_refreshCompassStyle(char* pText);
@@ -68,6 +48,10 @@ uint8_t tMCvOptText_refreshO2(char* pText);
 uint8_t tMCvOptText_refreshCO2(char* pText);
 uint8_t tMCvOptText_refreshCave(char* pText);
 uint8_t tMCvOptText_refreshGNSS(char* pText);
+uint8_t tMCvOptText_refreshHUD(char* pText);
+uint8_t tMCvOptText_refreshPressure(char* pText);
+uint8_t tMCvOptText_refreshTempstick(char* pText);
+uint8_t tMCvOptText_refreshNext(char* pText);
 
 
 #endif /* TMENU_CVOPTIONTEXT_H */

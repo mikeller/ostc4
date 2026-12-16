@@ -37,11 +37,35 @@
 	*/
 /* Exported variables --------------------------------------------------------*/
 
+enum CVOPTIONS						/* the order defines the priority as well */
+{
+		CVOPT_O2_Sensor = 0,
+		CVOPT_CO2_Sensor,
+		CVOPT_Pressure_Sensor,
+		CVOPT_Tempstick,
+		CVOPT_GNSS,
+		CVOPT_Compass,
+		CVOPT_CompassStyle,
+		CVOPT_HUD,
+		CVOPT_Cave,
+		CVOPT_Timer,
+		CVOPT_END,
+		CVOPT_NEXT					/* not a view but the next button */
+};
+
+typedef uint8_t (*refreshFunc_t)(char *);
+
 
 
 /* Exported functions --------------------------------------------------------*/
 
+void openEdit_CvOption(uint8_t line);
 uint32_t tMCvOption_refresh(uint8_t line, char *text, uint16_t *tab, char *subtext);
 void tMCvOption_checkLineStatus(void);
+uint8_t tMCvOption_BuildDynamicContentList();
+refreshFunc_t* tMCvOption_GetTable();
+uint8_t tMCvOption_GetTableItemCnt();
+
+
 
 #endif /* TMENU_CVOPTION_H */

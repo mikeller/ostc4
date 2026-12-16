@@ -37,9 +37,11 @@
 
 
 typedef void (*openFunc_t)(void);
-void tMCvOption_SetOpenFnct(uint8_t cvOptId, uint8_t index);
-
-void openEdit_CvOption(uint8_t line);
+void tMCvOption_SetFnctTable(uint8_t cvOptId, uint8_t index);
+void openEdit_Timer(void);
+void openEdit_Compass(void);
+void openEdit_Cave(void);
+void openEdit_GNSS(void);
 void openEdit_CompassStyle(void);
 void refresh_CompassEdit(void);
 void refresh_CompassStyle(void);
