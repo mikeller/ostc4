@@ -171,7 +171,9 @@ uint8_t tMCvOption_BuildDynamicContentList()
 	uint8_t hasNextButton = 0;
 
 	SSettings *settings = settingsGetPointer();
+#ifdef ENABLE_SENTINEL_MODE
 	SDiveState *pStateReal = stateRealGetPointerWrite();
+#endif
 
 	memset(SensorActive, 0, sizeof(SensorActive));
 	activeLines = 0;
@@ -198,12 +200,6 @@ uint8_t tMCvOption_BuildDynamicContentList()
 #endif
 #ifdef ENABLE_HUD_SUPPORT
 			case SENSOR_HUD:	SensorActive[SENSOR_HUD] = 1;
-				break;
-#endif
-#if 0
-			case SENSOR_VIRTUAL_PRESSURE: SensorActive[SENSOR_VIRTUAL_PRESSURE] = 1;
-				break;
-			case SENSOR_VIRTUAL_TEMPSTICK: SensorActive[SENSOR_VIRTUAL_TEMPSTICK] = 1;
 				break;
 #endif
 			default:

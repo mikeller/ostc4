@@ -574,8 +574,10 @@ void externalInterface_CopySensorData(uint8_t sensorId, uint8_t* target, uint8_t
 				break;
 			case SENSOR_HUD:	memcpy(target, source, HUD_INFO_DATA_LENGTH);
 				break;
+#ifdef ENABLE_SENTINEL_MODE
 			case SENSOR_SENTINEL:	*target = uartSentinel_isSensorConnected();	/* Just one byte containing the bit field of available sensors */
 				break;
+#endif
 			default:
 			break;
 		}
