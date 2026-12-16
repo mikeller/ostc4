@@ -735,6 +735,14 @@ uint8_t select_mode(uint8_t type)
 #endif
             if(answer == 0)
                 return 0;
+#ifdef ENABLE_COMPANION_DOWNLOAD
+            else if(answer == 2) // 2 = RTE without bootToBootloader
+            {
+                aTxBuffer[0] = 0xFF;
+                HAL_UART_Transmit(&UartHandle, (uint8_t*)aTxBuffer, 1,10000);
+                return 0;
+            }
+#endif
             else
             {
                 /* CPU2/RTE is reset before receive_update_flex() returns.

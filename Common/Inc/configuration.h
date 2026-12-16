@@ -132,6 +132,7 @@
 /* Enable to split log entry transmission into sub packages with a small delay between transmissions */
 #define ENABLE_LOG_PACKAGES
 
-
+/* Enable if you want to use the OSTC companion for SW download */
+/* #define ENABLE_COMPANION_DOWNLOAD */
 
 #endif
