@@ -80,16 +80,12 @@ void uartSentinel_ProcessData(uint8_t data)
 	static uint16_t dataValue[10];
 	static uint8_t dataValueIdx = 0;
 	static uint8_t rxByteCnt = 0;
-
 	static uint8_t dataSetReceived = 0x0;
-
 	static uint8_t checksum = 0;
 	static char checksum_str[3];
-
 	static float lastPrimaryO2Voltage_mV[3] = {0.0, 0.0, 0.0};
 
 	uint8_t index = 0;
-
 	uint8_t activeSensor = externalInterface_GetActiveUartSensor();
 	uartSentinelStatus_t localComState = externalInterface_GetSensorState(activeSensor + EXT_INTERFACE_MUX_OFFSET);
 
@@ -242,14 +238,18 @@ void uartSentinel_ProcessData(uint8_t data)
 											case UART_SENTINEL_PRESSURE_D: externalInterface_SetBottlePressure(1,dataValue[0]);
 																			SentinelConnected |= SENTINEL_PRESSURE;
 																			dataSetReceived |= SENTINEL_PRESSURE;
+																			lastSlowDataTick = HAL_GetTick();
 												break;
 											case UART_SENTINEL_TEMPSTICK: 	SentinelConnected |= SENTINEL_TEMPSTICK;
 																			dataSetReceived |= SENTINEL_TEMPSTICK;
 																			externalInterface_SetTempstickValue(8,dataValue);
 																			lastSlowDataTick = HAL_GetTick();
-
 										}
 
+										if(lastSlowDataTick == 0)	/* first data receiption */
+										{
+											lastSlowDataTick = HAL_GetTick();
+										}
 										if((time_elapsed_ms(lastSlowDataTick, HAL_GetTick()) < SENTINEL_UART_SLOW_DATA_TIMEOUT ))
 										{
 											if(dataSetReceived & SENTINEL_O2 )

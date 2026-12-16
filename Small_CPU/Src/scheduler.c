@@ -914,6 +914,7 @@ void scheduleSurfaceMode(void)
 			copyGNSSdata();
 #endif
 			Scheduler.counterAmbientLight100msec++;
+			externalInterface_AutodetectSensor();
 		}
 
 
@@ -1009,7 +1010,6 @@ void scheduleSurfaceMode(void)
 					}
 				}
 			}
-			externalInterface_AutodetectSensor();
 		}
 
 		if(ticksdiff >= 1000)

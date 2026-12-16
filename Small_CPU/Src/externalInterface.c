@@ -104,6 +104,7 @@ static uint8_t externalInterface_SensorState[EXT_INTERFACE_SENSOR_CNT];
 static float LookupCO2PressureCorrection[LOOKUP_CO2_CORR_TABLE_MAX / LOOKUP_CO2_CORR_TABLE_SCALE];		/* lookup table for pressure compensation values */
 
 static uint16_t externalInterfaceMuxReqIntervall = 0xffff;		/* delay between switching from one MUX channel to the next */
+static uint8_t externalInterfaceSwitchDelayCnt = 0;				/* Some sensors need more fast following steps during initialization => split interval by delay */
 static uint8_t activeUartChannel = 0xff;
 
 /* list of uart sensor types which shall be detected during auto detection cycle */
@@ -111,7 +112,7 @@ static externalInterfaceSensorType uartTypeDetection[] = { SENSOR_MUX, SENSOR_DI
 
 #ifdef ENABLE_SENTINEL_MODE
 															SENSOR_SENTINEL,
-															SENSOR_SENTINEL_CO2,
+/*															SENSOR_SENTINEL_CO2,	The CO2 sensor is detected as subchannel of the main Sentinel */
 #else
 #ifdef ENABLE_CO2_SUPPORT
 															SENSOR_CO2,
@@ -573,6 +574,8 @@ void externalInterface_CopySensorData(uint8_t sensorId, uint8_t* target, uint8_t
 				break;
 			case SENSOR_HUD:	memcpy(target, source, HUD_INFO_DATA_LENGTH);
 				break;
+			case SENSOR_SENTINEL:	*target = uartSentinel_isSensorConnected();	/* Just one byte containing the bit field of available sensors */
+				break;
 			default:
 			break;
 		}
@@ -753,61 +756,46 @@ uint8_t* externalInterface_GetSensorMapPointer(uint8_t finalMap)
 static externalInterfaceAutoDetect_t externalInterface_NextUartTypeDetection(externalInterfaceSensorType* pCurrenttype)
 {
 	uint8_t index = 0;
-	static uint8_t detectionDelayCnt = 0;
+
 	externalInterfaceAutoDetect_t nextDetectionStep = DETECTION_DONE;
-
-	if(detectionDelayCnt)
+	while(uartTypeDetection[index] != SENSOR_END)
 	{
-		detectionDelayCnt--;
-		tmpSensorMap[EXT_INTERFACE_MUX_OFFSET] = *pCurrenttype;
-	}
-	else
-	{
-		while(uartTypeDetection[index] != SENSOR_END)
+		if(uartTypeDetection[index] == *pCurrenttype)
 		{
-			if(uartTypeDetection[index] == *pCurrenttype)
-			{
-				break;
-			}
-			index++;
+			break;
 		}
-
+		index++;
+	}
+	if(uartTypeDetection[index] != SENSOR_END)
+	{
+		index++;
 		if(uartTypeDetection[index] != SENSOR_END)
 		{
-			index++;
-			if(uartTypeDetection[index] != SENSOR_END)
+			externalAutoDetect = DETECTION_UART0;
+			*pCurrenttype = uartTypeDetection[index];
+			switch(*pCurrenttype)				/* sensor type specific initialization */
 			{
-				externalAutoDetect = DETECTION_UART0;
-				*pCurrenttype = uartTypeDetection[index];
-				switch(*pCurrenttype)				/* sensor type specific initialization */
-				{
-					case SENSOR_DIGO2: uartO2_SetChannel(0);
-						break;
-					case SENSOR_SENTINEL: externalInterfaceMuxReqIntervall = SENTINEL_UART_MAX_INTERVALL;
-						break;
-					case SENSOR_GNSS:	/* TODO: implement faster call cycles for external GNSS */
-					externalInterfaceMuxReqIntervall = 500;
-						/* iterations needed for module config */
-					detectionDelayCnt = 6;
-						break;
-					default:		externalInterfaceMuxReqIntervall = 1100;
-						break;
-				}
-
-				activeUartChannel = 0;
-				tmpSensorMap[EXT_INTERFACE_MUX_OFFSET] = *pCurrenttype;
-				externalInterface_SensorState[EXT_INTERFACE_MUX_OFFSET] = UART_COMMON_INIT;
-				if(foundSensorMap[EXT_INTERFACE_SENSOR_CNT-1] == SENSOR_MUX)
-				{
-					externalInterface_CheckBaudrate(SENSOR_MUX);
-					UART_MUX_SelectAddress(0);
-				}
-				nextDetectionStep = DETECTION_UART0;
+				case SENSOR_DIGO2: 	uartO2_SetChannel(0);
+									externalInterfaceMuxReqIntervall = 1100;
+					break;
+				case SENSOR_SENTINEL: externalInterfaceMuxReqIntervall = SENTINEL_UART_MAX_INTERVALL;
+					break;
+				default:		externalInterfaceMuxReqIntervall = 1100;
+					break;
 			}
-			else
+			activeUartChannel = 0;
+			tmpSensorMap[EXT_INTERFACE_MUX_OFFSET] = *pCurrenttype;
+			externalInterface_SensorState[EXT_INTERFACE_MUX_OFFSET] = UART_COMMON_INIT;
+			if(foundSensorMap[EXT_INTERFACE_SENSOR_CNT-1] == SENSOR_MUX)
 			{
-				*pCurrenttype = SENSOR_END;
+				externalInterface_CheckBaudrate(SENSOR_MUX);
+				UART_MUX_SelectAddress(0);
 			}
+			nextDetectionStep = DETECTION_UART0;
+		}
+		else
+		{
+			*pCurrenttype = SENSOR_END;
 		}
 	}
 	return nextDetectionStep;
@@ -818,8 +806,8 @@ void externalInterface_AutodetectSensor()
 	static uint8_t sensorIndex = 0;
 	static uint8_t uartMuxChannel = 0;
 	static externalInterfaceSensorType currentUartType = SENSOR_MUX;
-	externalInterfaceSensorType lastUartType = SENSOR_NONE;
-	externalInterfaceAutoDetect_t lastDetectionState = DETECTION_OFF;
+	static uint32_t detectCycleTick = 0;
+	static uint32_t detectionCycleIntervall = 0;
 
 	uint8_t index = 0;
 	uint8_t sensorFound = 0;
@@ -829,233 +817,228 @@ void externalInterface_AutodetectSensor()
 
 	if(externalAutoDetect != DETECTION_OFF)
 	{
-		switch(externalAutoDetect)
+		if((externalAutoDetect == DETECTION_INIT) || (time_elapsed_ms(detectCycleTick, HAL_GetTick()) > detectionCycleIntervall))
 		{
-			case DETECTION_INIT:	externalInterfaceMuxReqIntervall = 0xffff;
-									currentUartType = SENSOR_MUX;
-									sensorIndex = 0;
-									uartMuxChannel = 0;
-									tmpSensorMap[0] = SENSOR_OPTIC;
-									tmpSensorMap[1] = SENSOR_OPTIC;
-									tmpSensorMap[2] = SENSOR_OPTIC;
-									tmpSensorMap[3] = SENSOR_NONE;
-									tmpSensorMap[4] = SENSOR_NONE;
-									tmpSensorMap[5] = SENSOR_NONE;
-									tmpSensorMap[6] = SENSOR_NONE;
-									tmpSensorMap[7] = SENSOR_NONE;
+			detectCycleTick = HAL_GetTick();
+			switch(externalAutoDetect)
+			{
+				case DETECTION_INIT:	externalInterfaceMuxReqIntervall = 0xFFFF;
+										detectionCycleIntervall = 500;
+										currentUartType = SENSOR_MUX;
+										sensorIndex = 0;
+										uartMuxChannel = 0;
+										tmpSensorMap[0] = SENSOR_OPTIC;
+										tmpSensorMap[1] = SENSOR_OPTIC;
+										tmpSensorMap[2] = SENSOR_OPTIC;
+										tmpSensorMap[3] = SENSOR_NONE;
+										tmpSensorMap[4] = SENSOR_NONE;
+										tmpSensorMap[5] = SENSOR_NONE;
+										tmpSensorMap[6] = SENSOR_NONE;
+										tmpSensorMap[7] = SENSOR_NONE;
 
-									memset(foundSensorMap, SENSOR_NONE, sizeof(foundSensorMap));
-									memset(externalInterface_SensorState,UART_COMMON_INIT,sizeof(externalInterface_SensorState));
-									memset(Mux2ADCMap,0, sizeof(Mux2ADCMap));
+										memset(foundSensorMap, SENSOR_NONE, sizeof(foundSensorMap));
+										memset(externalInterface_SensorState,UART_COMMON_INIT,sizeof(externalInterface_SensorState));
+										memset(Mux2ADCMap,0, sizeof(Mux2ADCMap));
 
-									if(externalInterfacePresent)
-									{
-										externalInterface_SwitchPower33(0);
-										externalInterface_SwitchUART(EXT_INTERFACE_UART_OFF);
-										for(index = 0; index < MAX_ADC_CHANNEL; index++)
+										if(externalInterfacePresent)
 										{
-											externalChannel_mV[index] = 0;
-										}
-										externalAutoDetect = DETECTION_START;
-									}
-									else
-									{
-										externalAutoDetect = DETECTION_DONE;	/* without external interface O2 values may only be received via optical port => return default sensor map */
-									}
-				break;
-			case DETECTION_START:		tmpSensorMap[0] = SENSOR_ANALOG;
-										tmpSensorMap[1] = SENSOR_ANALOG;
-										tmpSensorMap[2] = SENSOR_ANALOG;
-										externalInterface_SwitchPower33(1);
-										externalInterface_SwitchADC(1);
-										externalAutoDetect = DETECTION_ANALOG1;
-				break;
-			case DETECTION_ANALOG1:	externalAutoDetect = DETECTION_ANALOG2;		/* do a second loop to make sure all adc channels could be processed */
-				break;
-			case DETECTION_ANALOG2:	for(index = 0; index < MAX_ADC_CHANNEL; index++)
-									{
-										if(externalChannel_mV[index] > MIN_ADC_VOLTAGE_MV)
-										{
-											tmpSensorMap[sensorIndex++] = SENSOR_ANALOG;
-											foundSensorMap[index] = SENSOR_ANALOG;
+											externalInterface_SwitchPower33(0);
+											externalInterface_SwitchUART(EXT_INTERFACE_UART_OFF);
+											for(index = 0; index < MAX_ADC_CHANNEL; index++)
+											{
+												externalChannel_mV[index] = 0;
+											}
+											externalAutoDetect = DETECTION_START;
 										}
 										else
 										{
-											tmpSensorMap[sensorIndex++] = SENSOR_NONE;
+											externalAutoDetect = DETECTION_DONE;	/* without external interface O2 values may only be received via optical port => return default sensor map */
 										}
-									}
-									externalInterfaceMuxReqIntervall = 1100;
-									externalAutoDetect = DETECTION_UARTMUX;
-									externalInterface_SwitchUART(EXT_INTERFACE_UART_O2);
-									externalInterface_CheckBaudrate(SENSOR_DIGO2);
-									UART_MUX_SelectAddress(MAX_MUX_CHANNEL);
-									uartO2_SetChannel(MAX_MUX_CHANNEL);
-									activeUartChannel = MAX_MUX_CHANNEL;
-									tmpSensorMap[EXT_INTERFACE_SENSOR_CNT-1] = SENSOR_MUX;
-				break;
-			case DETECTION_UARTMUX: if(uartO2_isSensorConnected())
-									{
-										uartMuxChannel = 1;
+					break;
+				case DETECTION_START:		tmpSensorMap[0] = SENSOR_ANALOG;
+											tmpSensorMap[1] = SENSOR_ANALOG;
+											tmpSensorMap[2] = SENSOR_ANALOG;
+											externalInterface_SwitchPower33(1);
+											externalInterface_SwitchADC(1);
+											externalAutoDetect = DETECTION_ANALOG1;
+					break;
+				case DETECTION_ANALOG1:	externalAutoDetect = DETECTION_ANALOG2;		/* do a second loop to make sure all adc channels could be processed */
+					break;
+				case DETECTION_ANALOG2:	for(index = 0; index < MAX_ADC_CHANNEL; index++)
+										{
+											if(externalChannel_mV[index] > MIN_ADC_VOLTAGE_MV)
+											{
+												tmpSensorMap[sensorIndex++] = SENSOR_ANALOG;
+												foundSensorMap[index] = SENSOR_ANALOG;
+											}
+											else
+											{
+												tmpSensorMap[sensorIndex++] = SENSOR_NONE;
+											}
+										}
+										externalInterfaceMuxReqIntervall = 1100;
+										detectionCycleIntervall = 1100;
+										externalAutoDetect = DETECTION_UARTMUX;
+										externalInterface_SwitchUART(EXT_INTERFACE_UART_O2);
+										externalInterface_CheckBaudrate(SENSOR_DIGO2);
+										UART_MUX_SelectAddress(MAX_MUX_CHANNEL);
+										uartO2_SetChannel(MAX_MUX_CHANNEL);
+										activeUartChannel = MAX_MUX_CHANNEL;
 										tmpSensorMap[EXT_INTERFACE_SENSOR_CNT-1] = SENSOR_MUX;
-										foundSensorMap[EXT_INTERFACE_SENSOR_CNT-1] = SENSOR_MUX;
-									}
-									else
-									{
-										tmpSensorMap[EXT_INTERFACE_SENSOR_CNT-1] = SENSOR_NONE;
-									}
-									externalAutoDetect = externalInterface_NextUartTypeDetection(&currentUartType);
-									externalInterface_CheckBaudrate(currentUartType);
-				break;
-			case DETECTION_UART0:
-			case DETECTION_UART1:
-			case DETECTION_UART2:
-			case DETECTION_UART3:	switch(currentUartType)
-									{
-										case SENSOR_DIGO2:	if(uartO2_isSensorConnected())	{	sensorFound = 1; }
-											break;
-										case SENSOR_CO2:	if(uartCo2_isSensorConnected())	{	sensorFound = 1; nextType = 1;}
-											break;
+					break;
+				case DETECTION_UARTMUX: if(uartO2_isSensorConnected())
+										{
+											uartMuxChannel = 1;
+											tmpSensorMap[EXT_INTERFACE_SENSOR_CNT-1] = SENSOR_MUX;
+											foundSensorMap[EXT_INTERFACE_SENSOR_CNT-1] = SENSOR_MUX;
+										}
+										else
+										{
+											tmpSensorMap[EXT_INTERFACE_SENSOR_CNT-1] = SENSOR_NONE;
+										}
+										externalAutoDetect = externalInterface_NextUartTypeDetection(&currentUartType);
+										externalInterface_CheckBaudrate(currentUartType);
+					break;
+				case DETECTION_UART0:
+				case DETECTION_UART1:
+				case DETECTION_UART2:
+				case DETECTION_UART3:	switch(currentUartType)
+										{
+											case SENSOR_DIGO2:	if(uartO2_isSensorConnected())	{	sensorFound = 1; }
+												break;
+											case SENSOR_CO2:	if(uartCo2_isSensorConnected())	{	sensorFound = 1; nextType = 1;}
+												break;
 #ifdef ENABLE_SENTINEL_MODE
-										case SENSOR_SENTINEL: 	if(externalAutoDetect == DETECTION_UART0)		/* main channel */
+											case SENSOR_SENTINEL: 	if(externalAutoDetect == DETECTION_UART0)		/* main channel */
+																	{
+																		if(uartSentinel_isSensorConnected())
+																		{
+																			sensorFound = 1;
+																		}
+																		else
+																		{
+																			nextType = 1;	/* no O2 module => no co2 module */
+																		}
+																	}
+																	if(externalAutoDetect == DETECTION_UART1)		/* co2 channel */
+																	{
+																		if(uartCo2_isSensorConnected())
+																		{
+																			sensorFound = 1;
+																		}
+																		nextType = 1;
+																	}
+												break;
+	#endif
+#if defined ENABLE_GNSS_INTERN || defined ENABLE_GNSS_EXTERN
+											case SENSOR_GNSS:	if(uartGnss_isSensorConnected())
 																{
-																	if(uartSentinel_isSensorConnected())
-																	{
-																		sensorFound = 1;
-																	}
-																	else
-																	{
-																		nextType = 1;	/* no O2 module => no co2 module */
-																	}
-																}
-																if(externalAutoDetect == DETECTION_UART1)		/* co2 channel */
-																{
-																	if(uartCo2_isSensorConnected())
-																	{
-																		sensorFound = 1;
-																	}
+																	sensorFound = 1;
 																	nextType = 1;
 																}
-											break;
-#endif
-#if defined ENABLE_GNSS_INTERN || defined ENABLE_GNSS_EXTERN
-										case SENSOR_GNSS:	if(uartGnss_isSensorConnected())
-															{
-																sensorFound = 1;
-																nextType = 1;
-															}
-											break;
+												break;
 #endif
 
 #ifdef ENABLE_HUD_SUPPORT
-										case SENSOR_HUD:	if(uartHUD_isSensorConnected())	{	sensorFound = 1; nextType = 1;}
-																					break;
+											case SENSOR_HUD:	if(uartHUD_isSensorConnected())	{	sensorFound = 1; nextType = 1;}
+																						break;
 #endif
-										default:
-											break;
-									}
-									if(sensorFound)
-									{
-										foundSensorMap[externalAutoDetect - DETECTION_UART0 + EXT_INTERFACE_MUX_OFFSET] = tmpSensorMap[externalAutoDetect - DETECTION_UART0 + EXT_INTERFACE_MUX_OFFSET];//currentUartType;
-									}
-									if((externalAutoDetect == DETECTION_UART0) && (foundSensorMap[EXT_INTERFACE_SENSOR_CNT-1] == SENSOR_MUX))
-									{
-										uartMuxChannel = 1;
-									}
-									tmpSensorMap[activeUartChannel + EXT_INTERFACE_MUX_OFFSET] = SENSOR_NONE;		/* reset detection slot */
-									if((uartMuxChannel) && (externalAutoDetect != DETECTION_UART3) && (nextType == 0))
-									{
-										externalInterface_CheckBaudrate(SENSOR_MUX);
-										UART_MUX_SelectAddress(uartMuxChannel);
-										externalInterface_SensorState[uartMuxChannel + EXT_INTERFACE_MUX_OFFSET] = UART_COMMON_INIT;
-										externalInterface_CheckBaudrate(currentUartType);
-										activeUartChannel = uartMuxChannel;
-										tmpSensorMap[uartMuxChannel + EXT_INTERFACE_MUX_OFFSET] = currentUartType;
-										switch(currentUartType)
-										{
-											case SENSOR_DIGO2: uartO2_SetChannel(uartMuxChannel);
-												break;
-											case SENSOR_SENTINEL: externalInterfaceMuxReqIntervall = 1100;	/* second channel must be CO2 sensor */
-																  tmpSensorMap[EXT_INTERFACE_MUX_OFFSET + uartMuxChannel] = SENSOR_SENTINEL_CO2;
-												break;
-											default:	externalInterfaceMuxReqIntervall = 1100;
+											default:
 												break;
 										}
-										uartMuxChannel++;
-										externalAutoDetect++;
-									}
-									else
-									{
-										lastUartType = currentUartType;
-										lastDetectionState = externalAutoDetect;
-										externalAutoDetect =  externalInterface_NextUartTypeDetection(&currentUartType);
-										if(currentUartType == lastUartType)	/* do not yet change to next type */
+										if(sensorFound)
 										{
-											externalAutoDetect = lastDetectionState;
+											foundSensorMap[externalAutoDetect - DETECTION_UART0 + EXT_INTERFACE_MUX_OFFSET] = tmpSensorMap[externalAutoDetect - DETECTION_UART0 + EXT_INTERFACE_MUX_OFFSET];//currentUartType;
+											externalInterfaceSwitchDelayCnt = 0;
 										}
-										else
+										if(externalInterfaceSwitchDelayCnt == 0)
 										{
-											externalInterface_CheckBaudrate(currentUartType);
+											if((externalAutoDetect == DETECTION_UART0) && (foundSensorMap[EXT_INTERFACE_SENSOR_CNT-1] == SENSOR_MUX))
+											{
+												uartMuxChannel = 1;
+											}
+											tmpSensorMap[activeUartChannel + EXT_INTERFACE_MUX_OFFSET] = SENSOR_NONE;		/* reset detection slot */
+											if((uartMuxChannel) && (externalAutoDetect != DETECTION_UART3) && (nextType == 0))
+											{
+												externalInterface_CheckBaudrate(SENSOR_MUX);
+												UART_MUX_SelectAddress(uartMuxChannel);
+												externalInterface_SensorState[uartMuxChannel + EXT_INTERFACE_MUX_OFFSET] = UART_COMMON_INIT;
+												externalInterface_CheckBaudrate(currentUartType);
+												activeUartChannel = uartMuxChannel;
+												tmpSensorMap[uartMuxChannel + EXT_INTERFACE_MUX_OFFSET] = currentUartType;
+												switch(currentUartType)
+												{
+													case SENSOR_DIGO2: uartO2_SetChannel(uartMuxChannel);
+														break;
+													case SENSOR_SENTINEL: tmpSensorMap[EXT_INTERFACE_MUX_OFFSET + uartMuxChannel] = SENSOR_SENTINEL_CO2;
+														break;
+													default:
+														break;
+												}
+												uartMuxChannel++;
+												externalAutoDetect++;
+											}
+											else
+											{
+												externalAutoDetect =  externalInterface_NextUartTypeDetection(&currentUartType);
+												if (externalAutoDetect != DETECTION_DONE)
+												{
+													detectionCycleIntervall = externalInterfaceMuxReqIntervall;
+													externalInterface_CheckBaudrate(currentUartType);
+												}
+											}
 										}
-									}
-					break;
+						break;
 
-			case DETECTION_DONE:	externalAutoDetect = DETECTION_OFF;
-									externalInterface_SwitchUART(EXT_INTERFACE_UART_OFF);
-									activeUartChannel = 0xFF;
-									cntSensor = 0;
-									cntUARTSensor = 0;
-									for(index = 0; index < EXT_INTERFACE_SENSOR_CNT-1; index++)
-									{
-										if((foundSensorMap[index] >= SENSOR_ANALOG) && (foundSensorMap[index] < SENSOR_MUX))
+				case DETECTION_DONE:	externalAutoDetect = DETECTION_OFF;
+										externalInterface_SwitchUART(EXT_INTERFACE_UART_OFF);
+										activeUartChannel = 0xFF;
+										cntSensor = 0;
+										cntUARTSensor = 0;
+										for(index = 0; index < EXT_INTERFACE_SENSOR_CNT-1; index++)
 										{
-											cntSensor++;
-										}
+											if((foundSensorMap[index] >= SENSOR_ANALOG) && (foundSensorMap[index] < SENSOR_MUX))
+											{
+												cntSensor++;
+											}
 
-										if((foundSensorMap[index] == SENSOR_DIGO2) || (foundSensorMap[index] == SENSOR_CO2) || (foundSensorMap[index] == SENSOR_GNSS) || (foundSensorMap[index] == SENSOR_HUD))
-										{
-											cntUARTSensor++;
-										}
+											if((foundSensorMap[index] == SENSOR_DIGO2) || (foundSensorMap[index] == SENSOR_CO2) || (foundSensorMap[index] == SENSOR_GNSS) || (foundSensorMap[index] == SENSOR_HUD))
+											{
+												cntUARTSensor++;
+											}
 #ifdef ENABLE_SENTINEL_MODE
-										if(foundSensorMap[index] == SENSOR_SENTINEL)		/* The Sentinel has a fixed setup */
-										{
-											cntSensor = 3;
-											cntUARTSensor = 1;
-
-					//						if(uartSentinel_isSensorConnected() & SENTINEL_PRESSURE)
+											if(foundSensorMap[index] == SENSOR_SENTINEL)		/* The Sentinel has a fixed setup */
 											{
-												foundSensorMap[EXT_INTERFACE_MUX_OFFSET + 2] =  SENSOR_VIRTUAL_PRESSURE;
+												cntSensor = 3;
+												cntUARTSensor = 1;
+												break;
 											}
-				//							if(uartSentinel_isSensorConnected() & SENTINEL_TEMPSTICK)
-											{
-												foundSensorMap[EXT_INTERFACE_MUX_OFFSET + 3] =  SENSOR_VIRTUAL_TEMPSTICK;
-											}
-											break;
-										}
 #endif
-									}
-									externalInface_MapUartToLegacyADC(foundSensorMap);
-									externalInterfaceMuxReqIntervall = 0xFFFF;
-									if((cntSensor == 0)		/* return default sensor map if no sensor at all has been detected */
-										|| ((foundSensorMap[0] == SENSOR_NONE) && (foundSensorMap[1] == SENSOR_NONE) && (foundSensorMap[2] == SENSOR_NONE)))
-									{
-										foundSensorMap[0] = SENSOR_OPTIC;
-										foundSensorMap[1] = SENSOR_OPTIC;
-										foundSensorMap[2] = SENSOR_OPTIC;
-									}
-									if(cntUARTSensor != 0)
-									{
-										externalInterfaceMuxReqIntervall = REQUEST_INT_SENSOR_MS / cntUARTSensor;
-										if(foundSensorMap[0] == SENSOR_SENTINELM)	/* special case: Sentinel sends combined data */
-										{
-											externalInterfaceMuxReqIntervall = SENTINEL_UART_MAX_INTERVALL;
 										}
-									}
+										externalInface_MapUartToLegacyADC(foundSensorMap);
+										externalInterfaceMuxReqIntervall = 0xFFFF;
+										if((cntSensor == 0)		/* return default sensor map if no sensor at all has been detected */
+											|| ((foundSensorMap[0] == SENSOR_NONE) && (foundSensorMap[1] == SENSOR_NONE) && (foundSensorMap[2] == SENSOR_NONE)))
+										{
+											foundSensorMap[0] = SENSOR_OPTIC;
+											foundSensorMap[1] = SENSOR_OPTIC;
+											foundSensorMap[2] = SENSOR_OPTIC;
+										}
+										if(cntUARTSensor != 0)
+										{
+											externalInterfaceMuxReqIntervall = REQUEST_INT_SENSOR_MS / cntUARTSensor;
+											if(foundSensorMap[0] == SENSOR_SENTINELM)	/* special case: Sentinel sends combined data */
+											{
+												externalInterfaceMuxReqIntervall = SENTINEL_UART_MAX_INTERVALL;
+											}
+										}
 
-									memcpy(SensorMap, foundSensorMap, sizeof(foundSensorMap));
-									memset(externalInterface_SensorState, UART_COMMON_INIT, sizeof(externalInterface_SensorState));
-				break;
-			default:
-				break;
+										memcpy(SensorMap, foundSensorMap, sizeof(foundSensorMap));
+										memset(externalInterface_SensorState, UART_COMMON_INIT, sizeof(externalInterface_SensorState));
+					break;
+				default:
+					break;
+			}
 		}
 	}
 }
@@ -1220,6 +1203,8 @@ void externalInterface_HandleUART()
 	uint8_t *pmap = externalInterface_GetSensorMapPointer(0);
 	uint8_t forceMuxChannel = 0;
 	static uint8_t flushUART = 0;
+	static uint16_t muxReqIntervalBackup = 0;
+
 
 
 	if(externalInterfaceMuxReqIntervall != 0xFFFF)
@@ -1261,87 +1246,108 @@ void externalInterface_HandleUART()
 			TriggerTick = tick - 10;	/* just to make sure control is triggered */
 			timeToTrigger = 1;
 			retryRequest = 0;
+
+			if(pmap[activeSensorId] == SENSOR_GNSS)		/* the gnss needs more steps for init => shorter cycle with more iterations */
+			{
+				muxReqIntervalBackup = externalInterfaceMuxReqIntervall;
+				externalInterfaceSwitchDelayCnt = 6;
+				externalInterfaceMuxReqIntervall = 500;
+			}
 		}
-		else if(((retryRequest == 0) && (pmap[activeUartChannel + EXT_INTERFACE_MUX_OFFSET] != SENSOR_SENTINEL))		/* timeout or error */
+		else
+		{
+			if(((retryRequest == 0) && (pmap[activeUartChannel + EXT_INTERFACE_MUX_OFFSET] != SENSOR_SENTINEL)
+									&& (pmap[activeUartChannel + EXT_INTERFACE_MUX_OFFSET] != SENSOR_GNSS))		/* timeout or error */
 				&& (((time_elapsed_ms(lastRequestTick,tick) > (TIMEOUT_SENSOR_ANSWER)) && (externalInterface_SensorState[activeSensorId] != UART_COMMON_IDLE))	/* retry if no answer after half request interval */
 					|| (externalInterface_SensorState[activeSensorId] == UART_COMMON_ERROR)))
-		{
-			/* The channel switch will cause the sensor to respond with an error message. */
-			/* The sensor needs ~30ms to recover before he is ready to receive the next command => transmission delay needed */
-
-			TriggerTick = tick;
-			timeToTrigger = COMMAND_TX_DELAY;
-			retryRequest = 1;
-		}
-		else if((time_elapsed_ms(lastRequestTick,tick) > externalInterfaceMuxReqIntervall) || (externalInterface_SensorState[activeSensorId] == UART_COMMON_DONE))	/* switch sensor and / or trigger next request */
-		{
-			if(timeToTrigger == 0)	/* no pending action */
 			{
+				/* The channel switch will cause the sensor to respond with an error message. */
+				/* The sensor needs ~30ms to recover before he is ready to receive the next command => transmission delay needed */
+
 				TriggerTick = tick;
-				retryRequest = 0;
-				timeToTrigger = 1;
-
-				if((externalInterface_SensorState[activeSensorId] == UART_O2_REQ_O2)		/* timeout */
-						|| (externalInterface_SensorState[activeSensorId] == UART_O2_REQ_RAW)
-						|| (externalInterface_SensorState[activeSensorId] == UART_CO2_OPERATING)
-						|| (externalInterface_SensorState[activeSensorId] == UART_GNSS_GET_PVT)
-						|| (externalInterface_SensorState[activeSensorId] == UART_GNSS_GET_SAT)
-						|| (externalInterface_SensorState[activeSensorId] == UART_SENTINEL_OPERATING))
+				timeToTrigger = COMMAND_TX_DELAY;
+				retryRequest = 1;
+			}
+			else if((time_elapsed_ms(lastRequestTick,tick) > externalInterfaceMuxReqIntervall) || (externalInterface_SensorState[activeSensorId] == UART_COMMON_DONE))	/* switch sensor and / or trigger next request */
+			{
+				if(timeToTrigger == 0)	/* no pending action */
 				{
-					forceMuxChannel = 1;
-					externalInterface_SensorState[activeSensorId] = UART_O2_IDLE;
-					switch(pmap[activeSensorId])
+					TriggerTick = tick;
+					retryRequest = 0;
+					timeToTrigger = 1;
+					if(externalInterfaceSwitchDelayCnt != 0)
 					{
-						case SENSOR_DIGO2: setExternalInterfaceChannel(activeSensorId,0.0);
-							break;
-						case SENSOR_CO2:
-						case SENSOR_SENTINEL_CO2:
-										 externalInterface_SetCO2Value(0.0);
-										 externalInterface_SetCO2SignalStrength(0);
-							break;
-#ifdef ENABLE_SENTINEL_MODE
-						case SENSOR_SENTINEL: uartSentinel_handleTimeout();
-							break;
-#endif
-						default:
-							break;
-					}
-				}
-				if((externalInterface_SensorState[activeSensorId] == UART_CO2_SETUP)	/* timeout while setting up sensors */
-						|| (externalInterface_SensorState[activeSensorId] == UART_O2_CHECK))
-				{
-					forceMuxChannel = 1;
-				}
-
-
-				if(pmap[EXT_INTERFACE_SENSOR_CNT-1] == SENSOR_MUX) /* select next sensor if mux is connected */
-				{
-
-					if(activeUartChannel < MAX_MUX_CHANNEL)
-					{
-						index = ExternalInterface_SelectUsedMuxChannel(activeUartChannel);
-						if((index != activeUartChannel) || (forceMuxChannel))
+						externalInterfaceSwitchDelayCnt--;
+						if(externalInterfaceSwitchDelayCnt == 0)
 						{
-							forceMuxChannel = 0;
-							timeToTrigger = 100;
-							lastRequestTick = tick;
-							activeUartChannel = index;
-							flushUART = 1;	/* discard data which might be received while switching to new channel */
-							switch(pmap[index + EXT_INTERFACE_MUX_OFFSET])
+							externalInterfaceMuxReqIntervall = muxReqIntervalBackup;
+						}
+					}
+					else
+					{
+						if((externalInterface_SensorState[activeSensorId] == UART_O2_REQ_O2)		/* timeout */
+								|| (externalInterface_SensorState[activeSensorId] == UART_O2_REQ_RAW)
+								|| (externalInterface_SensorState[activeSensorId] == UART_CO2_OPERATING)
+								|| (externalInterface_SensorState[activeSensorId] == UART_GNSS_GET_PVT)
+								|| (externalInterface_SensorState[activeSensorId] == UART_GNSS_GET_SAT)
+								|| (externalInterface_SensorState[activeSensorId] == UART_SENTINEL_OPERATING))
+						{
+							forceMuxChannel = 1;
+							externalInterface_SensorState[activeSensorId] = UART_COMMON_IDLE;
+							switch(pmap[activeSensorId])
 							{
-								case SENSOR_DIGO2: uartO2_SetChannel(activeUartChannel);
-								/* no break */
-								case SENSOR_CO2:
-								case SENSOR_HUD:
-								case SENSOR_GNSS:
-								case SENSOR_SENTINEL:
-								case SENSOR_SENTINEL_CO2:
-													externalInterface_CheckBaudrate(SENSOR_MUX);
-													UART_MUX_SelectAddress(activeUartChannel);
-													externalInterface_CheckBaudrate(pmap[activeUartChannel + EXT_INTERFACE_MUX_OFFSET]);
+								case SENSOR_DIGO2: setExternalInterfaceChannel(activeSensorId,0.0);
 									break;
+								case SENSOR_CO2:
+								case SENSOR_SENTINEL_CO2:
+												 externalInterface_SetCO2Value(0.0);
+												 externalInterface_SetCO2SignalStrength(0);
+									break;
+		#ifdef ENABLE_SENTINEL_MODE
+								case SENSOR_SENTINEL: uartSentinel_handleTimeout();
+									break;
+		#endif
 								default:
 									break;
+							}
+						}
+						if((externalInterface_SensorState[activeSensorId] == UART_CO2_SETUP)	/* timeout while setting up sensors */
+								|| (externalInterface_SensorState[activeSensorId] == UART_O2_CHECK)
+								|| (externalInterface_SensorState[activeSensorId] == UART_GNSS_LOADCONF_0))
+						{
+							forceMuxChannel = 1;
+						}
+
+						if(pmap[EXT_INTERFACE_SENSOR_CNT-1] == SENSOR_MUX) /* select next sensor if mux is connected */
+						{
+
+							if(activeUartChannel < MAX_MUX_CHANNEL)
+							{
+								index = ExternalInterface_SelectUsedMuxChannel(activeUartChannel);
+								if((index != activeUartChannel) || (forceMuxChannel))
+								{
+									forceMuxChannel = 0;
+									timeToTrigger = 100;
+									lastRequestTick = tick;
+									activeUartChannel = index;
+									flushUART = 1;	/* discard data which might be received while switching to new channel */
+									switch(pmap[index + EXT_INTERFACE_MUX_OFFSET])
+									{
+										case SENSOR_DIGO2: uartO2_SetChannel(activeUartChannel);
+										/* no break */
+										case SENSOR_CO2:
+										case SENSOR_HUD:
+										case SENSOR_GNSS:
+										case SENSOR_SENTINEL:
+										case SENSOR_SENTINEL_CO2:
+															externalInterface_CheckBaudrate(SENSOR_MUX);
+															UART_MUX_SelectAddress(activeUartChannel);
+															externalInterface_CheckBaudrate(pmap[activeUartChannel + EXT_INTERFACE_MUX_OFFSET]);
+											break;
+										default:
+											break;
+									}
+								}
 							}
 						}
 					}

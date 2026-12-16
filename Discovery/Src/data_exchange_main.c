@@ -76,6 +76,7 @@
 #include "check_warning.h"
 #include "logbook_miniLive.h"
 #include "cavemode.h"
+#include "tMenuCvOption.h"
 
 /* #define TESTBENCH */
 
@@ -1038,7 +1039,19 @@ void DataEX_copy_to_LifeData(_Bool *modeChangeFlag)
 		pStateReal->lifeData.extIf_sensor_Id = dataIn.data[(dataIn.boolADCO2Data && DATA_BUFFER_ADC)].externalInterface_SensorID;
 		if(pStateReal->lifeData.extIf_sensor_Id < EXT_INTERFACE_SENSOR_CNT)
 		{
+			idx = 0;
+			if(pStateReal->lifeData.extIf_sensor_map[pStateReal->lifeData.extIf_sensor_Id] == SENSOR_SENTINEL)
+			{
+				if(pStateReal->lifeData.extIf_sensor_data[pStateReal->lifeData.extIf_sensor_Id][0] != dataIn.data[(dataIn.boolADCO2Data && DATA_BUFFER_ADC)].sensor_data[0])
+				{
+					idx = 1;
+				}
+			}
 			memcpy(pStateReal->lifeData.extIf_sensor_data[pStateReal->lifeData.extIf_sensor_Id], dataIn.data[(dataIn.boolADCO2Data && DATA_BUFFER_ADC)].sensor_data, 32);
+			if(idx)
+			{
+				tMCvOption_BuildDynamicContentList();
+			}
 		}
 		memcpy(pStateReal->lifeData.extIf_sensor_map, dataIn.data[(dataIn.boolADCO2Data && DATA_BUFFER_ADC)].sensor_map, EXT_INTERFACE_SENSOR_CNT);
 

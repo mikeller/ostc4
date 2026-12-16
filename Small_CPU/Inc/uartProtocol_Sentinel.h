@@ -30,13 +30,7 @@
 /* Includes ------------------------------------------------------------------*/
 #include "configuration.h"
 #include "stm32f4xx_hal.h"
-
-/* Bit flags for different sensor types provided by Sentinel or Red Head/Bare */
-
-#define SENTINEL_O2			0x01
-#define SENTINEL_CO2		0x02
-#define SENTINEL_PRESSURE	0x04
-#define SENTINEL_TEMPSTICK	0x08
+#include "data_exchange.h"
 
 #define SENTINEL_UART_MAX_INTERVALL		5000
 

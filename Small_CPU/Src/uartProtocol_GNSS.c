@@ -177,7 +177,8 @@ void uartGnss_Control(void)
 	{
 		case UART_GNSS_INIT:  		gnssState = UART_GNSS_WARMUP;
 									warmupTick =  HAL_GetTick();
-									UART_clearRxBuffer(pUartCtrl);
+									UART_ReadData(SENSOR_GNSS, 1);	/* flush buffer */
+									GnssConnected = 0;
 				break;
 		case UART_GNSS_WARMUP:		if(time_elapsed_ms(warmupTick,HAL_GetTick()) > 1000)
 									{
@@ -215,7 +216,7 @@ void uartGnss_Control(void)
 		case UART_GNSS_SETCONF:		UART_Gnss_SendCmd(GNSSCMD_SET_CONFIG);
 									rxState = GNSSRX_DETECT_ACK_0;
 				break;
-
+		case UART_GNSS_DONE:
 		case UART_GNSS_IDLE:		if(ReqPowerDown)
 									{
 										UART_Gnss_SendCmd(GNSSCMD_MODE_PWS);
@@ -407,7 +408,14 @@ void uartGnss_ProcessData(uint8_t data)
 													}
 												}
 												rxState = GNSSRX_DETECT_HEADER_0;
-												gnssState = UART_GNSS_IDLE;
+												if((pUartCtrl == &Uart1Ctrl) && (activeSensor != 0))  /* MUX operation */
+												{
+													gnssState = UART_GNSS_DONE;
+												}
+												else
+												{
+													gnssState = UART_GNSS_IDLE;
+												}
 				break;
 
 		default:	rxState = GNSSRX_READY;
