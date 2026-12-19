@@ -1,4 +1,4 @@
-# OSTC4 — Build Environment (Firmware + RTE)
+# OSTC4/5 — Build Environment (Firmware + RTE)
 
 ## Projects
 
@@ -22,8 +22,9 @@
    - `binutils-arm-none-eabi` (objcopy, size, objdump)
    - `libnewlib-dev` / `libnewlib-arm-none-eabi` (C library headers + libs)
    - `gdb-multiarch` (debugging)
-   - `openocd`, `mercurial`
-   - `cmake`, `ninja-build`, `make`, `git`
+   - `openocd`
+   - `mercurial` (provides the `hg` command)
+   - `cmake`, `ninja-build`, `make`
 
 ---
 
@@ -86,10 +87,10 @@ cmake --build build/release --parallel
 
 ### Note: USB/ST-Link in WSL2
 
-The dev container gets the USB device passed through via
-`runArgs: ["--device-cgroup-rule", "c 189:* rwm"]` + `mounts: /dev/bus/usb`
-in `.devcontainer/devcontainer.json` (wildcard rule so changing bus/device
-numbers after a usbipd re-attach are not a problem).
+USB/ST-Link passthrough is disabled by default. To enable it, add the
+`runArgs` and `mounts` entries shown in `README.md` under "USB / ST-Link hosts"
+to `.devcontainer/devcontainer.json`. The wildcard device rule allows changing
+bus/device numbers after a usbipd re-attach.
 **Important:** `runArgs` only take effect at container **creation** — after
 changes always run `Dev Containers: Rebuild Container` (not just Reopen).
 
