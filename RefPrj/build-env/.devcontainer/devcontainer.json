@@ -1,0 +1,31 @@
+{
+    "name": "OSTC4 Firmware (STM32F429IITx)",
+    "build": {
+        "dockerfile": "Dockerfile"
+    },
+    "remoteUser": "root",
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "ms-vscode.cpptools",
+                "marus25.cortex-debug",
+                "ms-vscode.cmake-tools",
+                "ms-vscode.makefile-tools",
+                "mrcrowl.hg"
+            ],
+            "settings": {
+                "cmake.configureOnOpen": false
+            }
+        }
+    },
+    "postCreateCommand": "git config --global --add safe.directory '*' 2>/dev/null; echo 'OSTC4 dev container ready. Toolchain: ' && arm-none-eabi-gcc --version | head -1",
+    "postAttachCommand": "CODE_CLI=$(command -v code || echo /usr/bin/code); for ext in marus25.cortex-debug ms-vscode.cpptools ms-vscode.cmake-tools ms-vscode.makefile-tools mrcrowl.hg; do \"$CODE_CLI\" --install-extension \"$ext\" --force 2>/dev/null || true; done; echo 'Extensions installed.'",
+    "forwardPorts": [3333, 4444, 50000, 50001, 50002],
+    "runArgs": [
+        "--device-cgroup-rule",
+        "c 189:* rwm"
+    ],
+    "mounts": [
+        "source=/dev/bus/usb,target=/dev/bus/usb,type=bind"
+    ]
+}

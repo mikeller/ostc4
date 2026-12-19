@@ -1,5 +1,14 @@
 syntax: glob
-RefPrj/*
-.settings/*
-.project
-ostc4pack/OSTC4update_*.bin
+
+# Build-Artefakte
+build/
+
+# Dev-Container / VS Code Laufzeitdaten, aber nicht die Projekt-Konfigs!
+# (.vscode/*.json und .devcontainer/*.json bleiben sichtbar)
+.vscode/*.log
+
+# OS-Dateien
+*.orig
+*.rej
+.DS_Store
+Thumbs.db

@@ -1,0 +1,14 @@
+syntax: glob
+
+# Build-Artefakte
+build/
+
+# Dev-Container / VS Code Laufzeitdaten, aber nicht die Projekt-Konfigs!
+# (.vscode/*.json und .devcontainer/*.json bleiben sichtbar)
+.vscode/*.log
+
+# OS-Dateien
+*.orig
+*.rej
+.DS_Store
+Thumbs.db

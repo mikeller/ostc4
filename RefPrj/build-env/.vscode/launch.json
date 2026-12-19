@@ -1,0 +1,82 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Debug Firmware (CPU1) \u2014 OpenOCD in WSL",
+            "type": "cortex-debug",
+            "request": "launch",
+            "servertype": "external",
+            "cwd": "${workspaceFolder}",
+            "executable": "build/debug/OSTC4_Firmware.elf",
+            "gdbTarget": "host.docker.internal:3333",
+            "runToEntryPoint": "main",
+            "showDevDebugOutput": "raw",
+            "preLaunchTask": "build-debug-firmware"
+        },
+        {
+            "name": "Debug Firmware (CPU1/STM32F429) via ST-Link",
+            "type": "cortex-debug",
+            "request": "launch",
+            "servertype": "openocd",
+            "cwd": "${workspaceFolder}",
+            "executable": "build/debug/OSTC4_Firmware.elf",
+            "configFiles": [
+                "interface/stlink.cfg",
+                "target/stm32f4x.cfg"
+            ],
+            "runToEntryPoint": "main",
+            "showDevDebugOutput": "raw",
+            "preLaunchTask": "build-debug-firmware",
+            "overrideLaunchCommands": [
+                "monitor reset halt",
+                "monitor flash erase_sector 0 6 23",
+                "monitor flash write_image erase build/debug/OSTC4_Firmware.elf",
+                "monitor flash verify_image build/debug/OSTC4_Firmware.elf",
+                "monitor reset halt",
+                "tbreak main",
+                "continue"
+            ]
+        },
+        {
+            "name": "Debug RTE (CPU2/STM32F411) via ST-Link",
+            "type": "cortex-debug",
+            "request": "launch",
+            "servertype": "openocd",
+            "cwd": "${workspaceFolder}",
+            "executable": "build/debug/OSTC4_RTE.elf",
+            "configFiles": [
+                "interface/stlink.cfg",
+                "target/stm32f4x.cfg"
+            ],
+            "runToEntryPoint": "main",
+            "showDevDebugOutput": "raw",
+            "preLaunchTask": "build-debug-rte"
+        },
+        {
+            "name": "Attach Firmware (CPU1) via ST-Link",
+            "type": "cortex-debug",
+            "request": "attach",
+            "servertype": "openocd",
+            "cwd": "${workspaceFolder}",
+            "executable": "build/debug/OSTC4_Firmware.elf",
+            "configFiles": [
+                "interface/stlink.cfg",
+                "target/stm32f4x.cfg"
+            ],
+            "showDevDebugOutput": "raw"
+        },
+        {
+            "name": "Attach RTE (CPU2) via ST-Link",
+            "type": "cortex-debug",
+            "request": "attach",
+            "servertype": "openocd",
+            "cwd": "${workspaceFolder}",
+            "executable": "build/debug/OSTC4_RTE.elf",
+            "configFiles": [
+                "interface/stlink.cfg",
+                "target/stm32f4x.cfg"
+            ],
+            "showDevDebugOutput": "raw"
+        }
+    ]
+}

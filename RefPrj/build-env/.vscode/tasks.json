@@ -1,0 +1,45 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "build-debug-firmware",
+            "type": "shell",
+            "command": "./build.sh",
+            "args": ["Debug", "firmware"],
+            "group": { "kind": "build", "isDefault": true },
+            "problemMatcher": ["$gcc"]
+        },
+        {
+            "label": "build-debug-rte",
+            "type": "shell",
+            "command": "./build.sh",
+            "args": ["Debug", "rte"],
+            "group": { "kind": "build", "isDefault": false },
+            "problemMatcher": ["$gcc"]
+        },
+        {
+            "label": "build-release-all",
+            "type": "shell",
+            "command": "./build.sh",
+            "args": ["Release", "all"],
+            "group": "build",
+            "problemMatcher": ["$gcc"]
+        },
+        {
+            "label": "flash-firmware",
+            "type": "shell",
+            "command": "./flash.sh",
+            "args": ["firmware", "Release"],
+            "group": "build",
+            "problemMatcher": []
+        },
+        {
+            "label": "flash-rte",
+            "type": "shell",
+            "command": "./flash.sh",
+            "args": ["rte", "Release"],
+            "group": "build",
+            "problemMatcher": []
+        }
+    ]
+}

@@ -1,0 +1,5 @@
+{
+    "cmake.configureOnOpen": false,
+    "cortex-debug.gdbPath": "/usr/bin/gdb-multiarch",
+    "cortex-debug.armToolchainPath": "/usr/bin"
+}
