@@ -592,6 +592,8 @@ void mark_new_digit_of_actual_id_block_and_subBlock(void)
 }
 
 
+static void startNextEdit(void);
+
 void enterMenuEditField(void)
 {
     uint8_t newContent;
@@ -647,6 +649,12 @@ void enterMenuEditField(void)
     if((newContent == EXIT_TO_HOME) || (newContent == UPDATE_AND_EXIT_TO_HOME))
     {
         exitMenuEdit_to_Home();
+        return;
+    }
+
+    if(newContent == EXIT_TO_NEXT_MENU)		/* a switch or button which continues with the next field of the page */
+    {
+        startNextEdit();
         return;
     }
 

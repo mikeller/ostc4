@@ -44,6 +44,7 @@
 uint8_t tMCvOptText_refreshCompass(char* pText);
 uint8_t tMCvOptText_refreshCompassStyle(char* pText);
 uint8_t tMCvOptText_refreshTimer(char* pText);
+uint8_t tMCvOptText_refreshAscentRate(char* pText);
 uint8_t tMCvOptText_refreshO2(char* pText);
 uint8_t tMCvOptText_refreshCO2(char* pText);
 uint8_t tMCvOptText_refreshCave(char* pText);

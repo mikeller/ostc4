@@ -84,6 +84,9 @@ void tMCvOption_SetFnctTable(uint8_t cvOptId, uint8_t index)
 			case CVOPT_Timer: 	openFctPointerTable[index] = openEdit_Timer;
 								refreshFctPointerTable[index] = tMCvOptText_refreshTimer;
 				break;
+			case CVOPT_AscentRate: 	openFctPointerTable[index] = openEdit_AscentRate;
+								refreshFctPointerTable[index] = tMCvOptText_refreshAscentRate;
+				break;
 			case CVOPT_END: 	openFctPointerTable[index] = NULL;
 								refreshFctPointerTable[index] = NULL;
 				break;
@@ -240,6 +243,8 @@ uint8_t tMCvOption_BuildDynamicContentList()
 								{
 									CvOptAvailable = 1;
 								}
+				break;
+			case CVOPT_AscentRate:	CvOptAvailable = 1;		/* target rate of the ascent rate field, which is not a custom view */
 				break;
 			case CVOPT_O2_Sensor: if((SensorActive[SENSOR_ANALOG]) || (SensorActive[SENSOR_DIGO2]))
 								{
