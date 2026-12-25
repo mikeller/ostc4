@@ -1036,7 +1036,8 @@ static bool ascentGuideAscentConstrained(const SDiveState *state)
 	const SDecoinfo *pDecoinfo = getDecoInfo();
 	uint8_t stopDepth = 0;
 	uint16_t stopLength = 0;
-	bool decoKnown = (time_elapsed_ms(pDecoinfo->tickstamp, HAL_GetTick()) <= MAX_AGE_DECOINFO_MS);
+	/* a time stamp of 0 is the initial value: no deco calculation has finished yet, which is within the age limit for the first 2 minutes after the start */
+	bool decoKnown = (pDecoinfo->tickstamp != 0) && (time_elapsed_ms(pDecoinfo->tickstamp, HAL_GetTick()) <= MAX_AGE_DECOINFO_MS);
 
 	if(pDecoinfo->output_time_to_surface_seconds)
 	{
