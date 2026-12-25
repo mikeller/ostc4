@@ -145,9 +145,13 @@ Target rate:      00.0 m/min          rate at the bottom, at all depths unless a
   line). ENTER on a checked box unchecks it and stays on the checkbox.
 * To change the values of a line which is already checked, move to the line with
   NEXT and press ENTER; it does not have to be unchecked.
-* A line which was checked is not prefilled: depth and rate are 0 (not set) until
-  entered, so that an unintended default can not be used by mistake. The line is
-  marked `!` until both values are valid.
+* Unchecking a line only unchecks it: its depth and rate are kept (also in the
+  stored settings), so they are not lost when the line is switched off for a
+  while. Checking the line again continues with the depth field, which shows the
+  stored depth and rate, to be accepted or changed. Only a line which
+  has never been used starts with depth and rate 0 (not set), and nothing is
+  filled in by default. An enabled line whose depth or rate is not set is marked
+  `!` and gives no target until both values are valid.
 
 ### Example (illustration for development and test only)
 
@@ -348,10 +352,13 @@ flipped.
    not set, that the target rate and the lines can
    be entered, survive a normal shutdown and restart (switch off normally once
    after the update first, see "Settings compatibility") and are reset by
-   Reset all. Check the editing: checking a line continues with its depth and rate, an already checked line can
-   be edited without unchecking it, the base rate stays editable, unchecking only
-   unchecks, and the page can be left at any point. Enter invalid values (the same
-   depth twice, an enabled line without rate) and check that the `!` marker shows
+   Reset all. Check the editing: checking a line continues with its depth and
+   rate, an already checked line can be edited without unchecking it, the base
+   rate stays editable, unchecking only unchecks and keeps the depth and rate of
+   the line, checking it again shows these values in the depth and rate fields
+   (a line never used shows 0, not set), and the page can be left at any point.
+   Enter invalid values (the same depth twice, an enabled line without rate) and
+   check that the `!` marker shows
    on exactly the lines which prevent the target, disappears as soon as the line
    is complete or unchecked, and that the display is neutral while there is no
    target. Repeat in metric and imperial.
