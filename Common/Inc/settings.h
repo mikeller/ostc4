@@ -39,6 +39,7 @@
 #include "firmwareEraseProgram.h"
 
 #include "global_constants.h"
+#include "ascent_guide_cfg.h"
 // From Common/Drivers/
 #include "stm32f4xx_hal.h"
 #include "stm32f4xx_hal_rtc.h"
@@ -360,6 +361,8 @@ typedef struct
 	uint8_t compassMountTilt;        /* 0 = none (default), 1 = left-hand (-30), 2 = right-hand (+30) */
 	/* new in 0xFFFF0032 */
 	SGnssCoord gnssCoord;			 /* target coordinates for navigation */
+	/* new in 0xFFFF0033 - ascent rate guide (display only, independent of the ascent rate warning and of the decompression) */
+	SAscentGuideCfg ascentGuide;	 /* target ascent rate of the ascent rate field */
 } SSettings;
 
 uint8_t writeData(uint8_t *);

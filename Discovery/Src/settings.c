@@ -42,6 +42,7 @@
 #include "t7.h"
 #include "data_central.h"
 #include "hud.h"
+#include "ascent_guide.h"
 
 static uint8_t settingsWarning = 0;		/* Active if setting values have been corrected */
 static SSettingsStatus SettingsStatus;  /* Structure containing number of corrections and first occurrence */
@@ -97,7 +98,7 @@ const SFirmwareData firmware_FirmwareData __attribute__( (section(".firmware_fir
  * There might even be entries with fixed values that have no range
  */
 const SSettings SettingsStandard = {
-    .header = 0xFFFF0032,
+    .header = 0xFFFF0033,
     .warning_blink_dsec = 8 * 2,
     .lastDiveLogId = 0,
     .logFlashNextSampleStartAddress = SAMPLESTART,
@@ -707,6 +708,9 @@ void set_new_settings_missing_in_ext_flash(uint8_t whichSettings)
     case 0xFFFF0031:
     	pSettings->gnssCoord.fLat = 0.0;
     	pSettings->gnssCoord.fLon = 0.0;
+    	// no break;
+    case 0xFFFF0032:
+    	memset(&pSettings->ascentGuide, 0, sizeof(pSettings->ascentGuide));		/* no target, rates and depths not set */
     	// no break;
     default:
         pSettings->header = pStandard->header;
@@ -2064,6 +2068,12 @@ uint8_t check_and_correct_settings(uint8_t whichSettings)
     {
     	pSettings->gnssCoord.fLat = 0.0;
     	pSettings->gnssCoord.fLon = 0.0;
+        corrections++;
+        setFirstCorrection(parameterId);
+    }
+    parameterId++; /* 112 */
+    if (ascentGuide_sanitizeCfg(&pSettings->ascentGuide) != 0)
+    {
         corrections++;
         setFirstCorrection(parameterId);
     }
