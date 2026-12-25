@@ -34,6 +34,8 @@
 #include "t3.h"
 #include "t7.h"
 #include "data_exchange_main.h"
+#include "ascent_guide.h"
+#include "unit.h"
 
 /* Private function prototypes -----------------------------------------------*/
 
@@ -71,6 +73,35 @@ uint8_t tMCvOptText_refreshTimer(char* pText)
 {
 	SSettings *settings = settingsGetPointer();
 	snprintf(pText, 21, "%c%c\t%u:%02u \016\016[m:ss]\017", TXT_2BYTE, TXT2BYTE_Timer, settings->timerDurationS / 60, settings->timerDurationS % 60);
+	return strlen(pText);
+}
+
+uint8_t tMCvOptText_refreshAscentRate(char* pText)
+{
+	const SAscentGuideCfg *cfg = &settingsGetPointer()->ascentGuide;
+	uint8_t textPointer;
+	uint8_t bands = 0;
+	uint8_t band;
+
+	textPointer = snprintf(pText, 30, "%c%c\t", TXT_3BYTE, TXT3BYTE_AscentRate);
+	if(cfg->baseRate_dm != 0)
+	{
+		uint16_t rate = ascentGuide_rateToDisplay_dm(cfg->baseRate_dm, settingsGetPointer()->nonMetricalSystem != 0);
+
+		textPointer += snprintf(&pText[textPointer], 30 - textPointer, "%u.%u \016\016%c%c/min\017", rate / 10, rate % 10, unit_depth_char1(), unit_depth_char2());
+	}
+	for(band = 0; band < ASCENT_GUIDE_BANDS; band++)
+	{
+		bands += (cfg->enable >> band) & 1u;
+	}
+	if(bands != 0)
+	{
+		textPointer += snprintf(&pText[textPointer], 30 - textPointer, " +%u", bands);
+	}
+	if(ascentGuide_cfgCheck(cfg) != 0)
+	{
+		snprintf(&pText[textPointer], 30 - textPointer, " !");
+	}
 	return strlen(pText);
 }
 
