@@ -50,6 +50,7 @@ typedef struct {
 } tText;
 extern const tText text_array[];
 extern const tText text_array2[];
+extern const uint16_t text_array2_count;
 
 /* Text codes ---------------------------------------------------------------*/
 	enum TXT_MULTILANGUAGE
@@ -437,6 +438,10 @@ extern const tText text_array2[];
 		TXT3BYTE_Logbook,
 		TXT3BYTE_Reset,
 		TXT3BYTE_Save,
+		/* The codes of the following entries are chosen to avoid the control characters used as
+		   separators in menu text: 9 (\t), 10 (\n), 12 (\f), 13 (\r), 14 and 15 (font change). */
+		TXT3BYTE_AscentRate = 11,
+		TXT3BYTE_TargetRate = 18,
 		TXT3BYTE_END,
 	};
 

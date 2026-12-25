@@ -52,6 +52,7 @@
 #include "vpm.h"
 #include "cavemode.h"
 #include "compass_rose.h"
+#include "ascent_guide.h"
 
 #define TIMER_ACTION_DELAY_S 10
 
@@ -125,6 +126,7 @@ void t7_show_customview_warnings_surface_mode(void);
 static void t7_drawAcentGraph(uint8_t color);
 static uint8_t t7_drawSlowExitGraph(void);
 static void t7_showPosition(void);
+static void t7_ascentRateField(void);
 
 /* Imported function prototypes ---------------------------------------------*/
 extern uint8_t write_gas(char *text, uint8_t oxygen, uint8_t helium);
@@ -2195,6 +2197,132 @@ static void showTimer(SSettings *settings, int nowS)
 }
 
 
+/* Ascent rate field --------------------------------------------------------
+ *
+ * Informational bottom left field of the ascent rate guide (see ascent_guide.h
+ * and ascentGuide_update()): label and unit, speed as a number (font T105), direction
+ * arrow and a vertical bar in the column of the ascent bar of the depth field.
+ * The bar shows the speed against the target rate, see ascentGuide_drawBar().
+ * The number, the arrow and the bar use the colour class of the guide: green
+ * within the tolerance of the target, yellow too slow, red too fast or the
+ * existing excessive ascent warning, otherwise the normal colour.
+ * Coordinates of the shapes are those of the screen without flip (origin lower
+ * left, y upwards), the drawing functions of the gfx engine take care of a
+ * flipped display. The text uses the windows of the field.
+ */
+
+/* colour of the numbers, the arrow and the bar */
+static uint8_t t7_ascentGuideColor(const SAscentGuide *guide)
+{
+    switch(guide->cls)
+    {
+        case ASCENT_GUIDE_CLASS_TOO_SLOW:		return CLUT_WarningYellow;
+        case ASCENT_GUIDE_CLASS_ON_TARGET:		return CLUT_NiceGreen;
+        case ASCENT_GUIDE_CLASS_TOO_FAST:
+        case ASCENT_GUIDE_CLASS_WARNING:		return CLUT_WarningRed;
+        default:								return GFX_is_colorschemeDiveStandard() ? CLUT_Font020 : CLUT_Font027;	/* as Gfx_colorsscheme_mod() */
+    }
+}
+
+/* painter of the ascent guide module */
+typedef struct
+{
+    uint8_t fillColor;			/* colour of the classification */
+} t7_ascentGuidePaint_t;
+
+static uint8_t t7_ascentGuidePaintColor(const t7_ascentGuidePaint_t *paint, uint8_t color)
+{
+    switch(color)
+    {
+        case ASCENT_GUIDE_COLOR_TRACK:		return CLUT_pluginboxSurface;
+        case ASCENT_GUIDE_COLOR_TOLERANCE:	return CLUT_Font021;
+        case ASCENT_GUIDE_COLOR_TICK:		return CLUT_Font030;
+        case ASCENT_GUIDE_COLOR_CUT:		return CLUT_MenuLineSelected;			/* black */
+        default:							return paint->fillColor;
+    }
+}
+
+static void t7_ascentGuideFillRect(void *ctx, int16_t x0, int16_t y0, int16_t x1, int16_t y1, uint8_t color)
+{
+    point_t start, stop;
+
+    if((x1 <= x0) || (y1 <= y0))
+    {
+        return;
+    }
+    color = t7_ascentGuidePaintColor((const t7_ascentGuidePaint_t *)ctx, color);
+    start.y = y0;
+    stop.y = y1;
+    for(start.x = x0; start.x < (uint32_t)x1; start.x++)		/* vertical lines: contiguous in the frame buffer */
+    {
+        stop.x = start.x;
+        GFX_draw_line(&t7screen, start, stop, color);
+    }
+}
+
+static void t7_ascentGuideFillTriangle(void *ctx, int16_t ax, int16_t ay, int16_t bx, int16_t by, int16_t cx, int16_t cy, uint8_t color)
+{
+    point_t a, b, c;
+
+    a.x = ax;
+    a.y = ay;
+    b.x = bx;
+    b.y = by;
+    c.x = cx;
+    c.y = cy;
+    GFX_fill_triangle(&t7screen, a, b, c, t7_ascentGuidePaintColor((const t7_ascentGuidePaint_t *)ctx, color));
+}
+
+static const SAscentGuidePainter t7_ascentGuidePainter =
+{
+    .fillRect = t7_ascentGuideFillRect,
+    .fillTriangle = t7_ascentGuideFillTriangle
+};
+
+static void t7_ascentRateField(void)
+{
+    const SAscentGuide *guide = ascentGuide_get();
+    t7_ascentGuidePaint_t paint;
+    uint8_t color = t7_ascentGuideColor(guide);
+    uint8_t numberColor = color;
+    GFX_DrawCfgWindow headerWindow = t7l3;		/* two lines: the label, and the unit beneath it */
+    char header[24];
+    char number[12];
+    char text[16];
+    int8_t direction = 0;
+
+    paint.fillColor = color;
+    /* '\f' aligns the label to the top of the window, '\n' moves to the line beneath it. The spacing is chosen so that the
+     * two lines of the font follow each other, flipped or not (the window is 137 or 150 rows high). */
+    headerWindow.WindowNumberOfTextLines = 2;
+    headerWindow.WindowLineSpacing = (headerWindow.WindowY1 - headerWindow.WindowY0) - 2 * FontT24.height;
+    snprintf(header, sizeof(header), "\032\f%c%c\n\r%c%c/min", TXT_3BYTE, TXT3BYTE_AscentRate, unit_depth_char1(), unit_depth_char2());
+    GFX_write_string(&FontT24, &headerWindow, header, 0);
+
+    if(guide->speedValid)
+    {
+        direction = ascentGuide_formatSpeed(number, sizeof(number), unit_depth_float(guide->speed_m_per_min));
+    }
+    else
+    {
+        snprintf(number, sizeof(number), "---");		/* not available: not a speed of 0 */
+        if(guide->cls != ASCENT_GUIDE_CLASS_WARNING)
+        {
+            numberColor = CLUT_Font031;
+        }
+    }
+    snprintf(text, sizeof(text), "\016%s", number);
+    GFX_write_string_color(&FontT105, &t7l3, text, 0, numberColor);
+
+    ascentGuide_drawBar(guide, &ascentGuideFieldBar, &t7_ascentGuidePainter, &paint);
+    if((direction != 0) && ascentGuide_arrowFits(number))		/* a long number with a minus sign shows the direction itself */
+    {
+        ascentGuide_drawArrow(&t7_ascentGuidePainter, &paint, ASCENT_GUIDE_FIELD_ARROW_X, ASCENT_GUIDE_FIELD_ARROW_Y0,
+                ASCENT_GUIDE_FIELD_ARROW_HEIGHT, ASCENT_GUIDE_FIELD_ARROW_WIDTH, direction);
+    }
+}
+
+
 void t7_refresh_customview(void)
 {
 	static uint8_t last_customview = CVIEW_END;
@@ -2967,6 +3095,12 @@ void t7_refresh_divemode_userselected_left_lower_corner(void)
 {
     if(!selection_custom_field)
         return;
+
+    if(selection_custom_field == LLC_AscentRate)
+    {
+        t7_ascentRateField();
+        return;
+    }
 
     char  headerText[10];
     char  text[TEXTSIZE];

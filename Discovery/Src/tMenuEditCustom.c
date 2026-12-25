@@ -203,6 +203,10 @@ void refresh_Customviews(void)
 		text[4] = TXT_2BYTE;
 		text[5] = TXT2BYTE_GFSurf;
 		break;
+    case LLC_AscentRate:
+		text[4] = TXT_3BYTE;
+		text[5] = TXT3BYTE_AscentRate;
+		break;
     /* none */
     case LLC_Empty:
         text[4] = '-';
@@ -211,7 +215,7 @@ void refresh_Customviews(void)
     	 text[4] = 'X';
     break;
     }
-    if (text[4] != TXT_2BYTE) {
+    if ((text[4] != TXT_2BYTE) && (text[4] != TXT_3BYTE)) {
         text[5] = 0;
     } else {
         text[6] = 0;
