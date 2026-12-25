@@ -3753,6 +3753,8 @@ static int8_t GFX_write__Modify_helper(char *cText, const char *pTextInput, uint
 							cText[counter++] = *(char*)pText++; 
 				}	
 				pText = backup + 2;
+				if(*(char*)pText == 0)
+					break;						/* the token was the last character: do not read beyond the end of the text */
 			}
 			else
 				pText = 0;
