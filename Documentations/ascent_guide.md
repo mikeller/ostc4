@@ -272,6 +272,29 @@ the settings gives the same result. The stored configuration is 8 bytes:
 `LLC_AscentRate` was added behind the optional fields, so stored field numbers do
 not change.
 
+The settings are stored as a journal of records in the external flash, and the
+loader (`ext_flash_read_settings()`) stops at a record whose header is newer than
+the last one it has read. This is the behaviour of the base firmware for every
+change of the settings header, it is not specific to this field. Two
+consequences are worth knowing, because the guide adds a header version:
+
+* After an update the old `0xFFFF0032` record is still the first one. Changes
+  made after the first start are appended as `0xFFFF0033` records behind it. The
+  next start reads the old record first and stops there, so those changes (all
+  settings changed since the update, not only the targets) are lost if the unit
+  is restarted without a normal shutdown. A normal shutdown (`gotoSleep()`)
+  writes the active settings to the start of the settings area, which removes
+  the old record. After an update, switch the unit off normally once before
+  relying on the settings.
+* A firmware without this feature reads only the part of a longer record which it
+  knows and does not skip the rest, so its next save can start inside the
+  `0xFFFF0033` record. After going back to an older firmware, switch off
+  normally once and check the settings before relying on them.
+
+Neither is changed by this feature. A change of the journal loader would affect
+the settings of every version and is not part of it. Both follow from reading
+the loader and the writer; they have not been tried on a unit.
+
 ## Tests
 
 ```
@@ -320,8 +343,9 @@ flipped.
 1. Settings: update a unit with settings from the previous firmware. Check that
    the custom views and the standard field are unchanged, that the target rate is
    not set, that the target rate and the lines can
-   be entered, survive a restart and are reset by Reset all. Check the editing:
-   checking a line continues with its depth and rate, an already checked line can
+   be entered, survive a normal shutdown and restart (switch off normally once
+   after the update first, see "Settings compatibility") and are reset by
+   Reset all. Check the editing: checking a line continues with its depth and rate, an already checked line can
    be edited without unchecking it, the base rate stays editable, unchecking only
    unchecks, and the page can be left at any point. Enter invalid values (the same
    depth twice, an enabled line without rate) and check that the `!` marker shows
