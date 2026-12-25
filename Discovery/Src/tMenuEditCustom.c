@@ -207,6 +207,10 @@ void refresh_Customviews(void)
 		text[4] = TXT_3BYTE;
 		text[5] = TXT3BYTE_AscentRate;
 		break;
+    case LLC_FlushPpO2:
+		text[4] = TXT_ppO2;
+		strcpy(&text[5], " Dil/O2");	/* the text is terminated here and the end is not set below */
+		break;
     /* none */
     case LLC_Empty:
         text[4] = '-';
@@ -215,7 +219,9 @@ void refresh_Customviews(void)
     	 text[4] = 'X';
     break;
     }
-    if ((text[4] != TXT_2BYTE) && (text[4] != TXT_3BYTE)) {
+    if (settingsGetPointer()->tX_userselectedLeftLowerCornerPrimary == LLC_FlushPpO2) {
+        /* already terminated */
+    } else if ((text[4] != TXT_2BYTE) && (text[4] != TXT_3BYTE)) {
         text[5] = 0;
     } else {
         text[6] = 0;

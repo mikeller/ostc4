@@ -58,6 +58,7 @@ typedef enum
 		LCC_CO2,
 #endif
 		LLC_AscentRate,				/* keep behind the optional entries to not shift the IDs stored in the settings */
+		LLC_FlushPpO2,				/* new entries go here, behind the previous one */
 		LLC_END
 
 } customview_llc_t;

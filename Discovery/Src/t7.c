@@ -127,6 +127,7 @@ static void t7_drawAcentGraph(uint8_t color);
 static uint8_t t7_drawSlowExitGraph(void);
 static void t7_showPosition(void);
 static void t7_ascentRateField(void);
+static void t7_flushPpO2Field(void);
 
 /* Imported function prototypes ---------------------------------------------*/
 extern uint8_t write_gas(char *text, uint8_t oxygen, uint8_t helium);
@@ -2322,6 +2323,51 @@ static void t7_ascentRateField(void)
     }
 }
 
+/* ppO2 of the free gas with the given O2 content at the current ambient pressure (no loop, no setpoint) */
+static float t7_freeGasPpO2(uint8_t o2PerCent)
+{
+    return decom_calc_SimppO2_O2based(stateUsed->lifeData.pressure_ambient_bar, o2PerCent, 0.0f);
+}
+
+/* One line of the flush ppO2 field: a tag followed by the value, or "---" if there is no value.
+ * The colour is selected by the first character of the text. */
+static void t7_flushPpO2Line(const char *tag, bool valueValid, float ppO2, uint8_t line)
+{
+    char text[16];
+
+    if(!valueValid)
+    {
+        snprintf(text, sizeof(text), "\020%s ---", tag);
+    }
+    else if(ppO2 >= 10.0f)
+    {
+        snprintf(text, sizeof(text), "\020%s %01.1f", tag, ppO2);
+    }
+    else
+    {
+        snprintf(text, sizeof(text), "\020%s %01.2f", tag, ppO2);
+    }
+    Gfx_colorsscheme_mod(text, 0);
+    GFX_write_string(&FontT48, &t7l3, text, line);
+}
+
+/* Shows the ppO2 of the diluent in use and of pure oxygen at the current depth: a diver can decide between a diluent and an O2 flush */
+static void t7_flushPpO2Field(void)
+{
+    char headerText[4];
+    uint8_t diluentId = stateUsed->lifeData.lastDiluent_GasIdInSettings;
+    bool diluentValid = (diluentId > NUM_OFFSET_DILUENT) && (diluentId <= (2 * NUM_GASES));
+
+    headerText[0] = '\032';
+    headerText[1] = '\f';
+    headerText[2] = TXT_ppO2;
+    headerText[3] = 0;
+    GFX_write_string(&FontT24, &t7l3, headerText, 0);
+
+    t7_flushPpO2Line("Dil", diluentValid, diluentValid ? t7_freeGasPpO2(stateUsed->diveSettings.gas[diluentId].oxygen_percentage) : 0.0f, 1);
+    t7_flushPpO2Line("O2", true, t7_freeGasPpO2(100), 2);
+}
+
 
 void t7_refresh_customview(void)
 {
@@ -3083,6 +3129,11 @@ void t7_change_field(uint8_t checkCurrentField)
 			selection_custom_field++;
 			checkAgain = 1;
 		}
+		if((selection_custom_field == LLC_FlushPpO2) && (stateUsed->diveSettings.diveMode != DIVEMODE_CCR))
+		{
+			selection_custom_field++;
+			checkAgain = 1;
+		}
 		if(selection_custom_field >= LLC_END)
 		{
 			selection_custom_field = LLC_Empty;
@@ -3099,6 +3150,12 @@ void t7_refresh_divemode_userselected_left_lower_corner(void)
     if(selection_custom_field == LLC_AscentRate)
     {
         t7_ascentRateField();
+        return;
+    }
+
+    if(selection_custom_field == LLC_FlushPpO2)
+    {
+        t7_flushPpO2Field();
         return;
     }
 
