@@ -67,7 +67,10 @@ until 8 s of data exist and when
 
 A sample which is NaN or infinite, and a sample with the time stamp of the one
 before, are skipped without discarding the history. They make the estimate
-unavailable only through the first rule: when no valid sample arrives for 1.5 s.
+unavailable through the first rule: when no valid sample arrives for 1.5 s. If
+this lasts more than 2 s, the next valid sample finds a gap and discards the
+history (the second rule), so the estimate is unavailable again until 8 s of
+data exist, although the newest sample is fresh.
 
 The time stamps are 32 bit and unsigned, so a wrap of the tick is handled.
 
