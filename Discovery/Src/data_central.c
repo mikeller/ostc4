@@ -75,6 +75,7 @@
 #include "tHome.h"
 #include "t3.h"
 #include "ascent_guide.h"
+#include "timer.h"
 
 static SDiveState stateReal = { 0 };
 SDiveState stateSim = { 0 };
@@ -1028,8 +1029,8 @@ static const SDiveState *ascentGuideSource = NULL;		/* state which fed the estim
 static uint32_t ascentGuideLastSampleTick;				/* time stamp of the newest frame (time base of the sample) */
 static uint32_t ascentGuideLastSampleLocalTick;			/* local time at which this frame was noticed */
 
-/* Read only use of the decompression information: is the ascent held back by a stop or ceiling, or is this
- * not known? The decompression calculation and its results are not changed. */
+/* Read only use of the decompression information: is the ascent held back by a stop, a ceiling or a running
+ * safety stop countdown, or is this not known? The decompression calculation and its results are not changed. */
 static bool ascentGuideAscentConstrained(const SDiveState *state)
 {
 	const SDecoinfo *pDecoinfo = getDecoInfo();
@@ -1041,7 +1042,8 @@ static bool ascentGuideAscentConstrained(const SDiveState *state)
 	{
 		tHome_findNextStop(pDecoinfo->output_stop_length_seconds, &stopDepth, &stopLength);
 	}
-	return ascentGuide_ascentConstrained(decoKnown, state->lifeData.depth_meter, pDecoinfo->output_ceiling_meter, (float)stopDepth);
+	return ascentGuide_ascentConstrained(decoKnown, state->lifeData.depth_meter, pDecoinfo->output_ceiling_meter, (float)stopDepth,
+			(timer_Safetystop_GetCountDown() != 0));
 }
 
 void ascentGuide_update(void)
