@@ -107,6 +107,7 @@ distclean:: clean packer_clean
 
 test:
 	$(MAKE) -C tests/state_ids
+	$(MAKE) -C tests/menu_lines
 
 include arm_build_tools.mk
 

@@ -307,7 +307,7 @@ void disableLineOfMenu(uint32_t menuId, uint8_t line)
 
 	get_idSpecificStateList(menuId, &idList);
 
-	if((idList.page < MAXPAGES) && (line < MAXLINES))
+	if((idList.page < MAXPAGES) && (line <= MAXLINES))		/* lines are counted from 1, bit n of the mask is line n */
 	{
 		menu.disableLineMask[idList.page] |= (1 << line);
 	}
@@ -557,7 +557,7 @@ static void findValidPosition(uint8_t *pageOuput, uint8_t *lineOutput)
     if(line == 0)
         line = 1;
 
-    while(menu.disableLineMask[page] & ( 1 << line))
+    for(uint8_t tries = 0; (menu.disableLineMask[page] & ( 1 << line)) && (tries < MAXLINES); tries++)	/* tries: do not loop forever if all lines are disabled */
     {
     	line++;
     	if(line > menu.linesAvailableForPage[page])
