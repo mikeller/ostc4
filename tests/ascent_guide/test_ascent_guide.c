@@ -1722,6 +1722,9 @@ static void testUnits(void)
 	CHECK(ascentGuide_formatSpeed(text, sizeof(text), 9.96f) == 1 && strcmp(text, "10") == 0, "9.96: %s", text);
 	CHECK(ascentGuide_formatSpeed(text, sizeof(text), 12.4f) == 1 && strcmp(text, "12") == 0, "12.4: %s", text);
 	CHECK(ascentGuide_formatSpeed(text, sizeof(text), -63.6f) == -1 && strcmp(text, "-64") == 0, "-63.6: %s", text);
+	CHECK(ascentGuide_formatSpeed(text, sizeof(text), 12.46f) == 1 && strcmp(text, "12") == 0, "12.46: %s", text);		/* not rounded twice: 12.46 -> 12.5 -> 13 */
+	CHECK(ascentGuide_formatSpeed(text, sizeof(text), -99.46f) == -1 && strcmp(text, "-99") == 0, "-99.46: %s", text);
+	CHECK(ascentGuide_formatSpeed(text, sizeof(text), 99.5f) == 1 && strcmp(text, "100") == 0, "99.5: %s", text);
 	CHECK(ascentGuide_formatSpeed(text, sizeof(text), 5000.0f) == 1 && strcmp(text, "999") == 0, "5000: %s", text);
 
 	/* a descent has a minus sign, a speed which shows as 0.0 has none, whatever its sign */

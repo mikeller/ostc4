@@ -741,7 +741,7 @@ int8_t ascentGuide_formatSpeed(char *text, uint8_t size, float speedDisplay_per_
 	}
 	if(tenths >= 100u)
 	{
-		snprintf(&text[pos], (uint8_t)(size - pos), "%u", (unsigned)((tenths + 5u) / 10u));
+		snprintf(&text[pos], (uint8_t)(size - pos), "%u", (unsigned)roundToUint(magnitude));	/* from the value: not rounded twice */
 	}
 	else
 	{
