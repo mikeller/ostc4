@@ -2340,12 +2340,17 @@ static float t7_freeGasPpO2(uint8_t o2PerCent)
  * ppO2 with this gas as with the loop, so it is no use for a cell check. The band was confirmed by the Maintainer. */
 #define FLUSH_PPO2_SETPOINT_BAND_BAR 0.10f
 
+/* The difference of two floats that are 0.10 apart can come out slightly above 0.10 (e.g. 0.80f - 0.70f is about
+ * 0.1000000238). The tolerance is far below the 0.01 bar resolution of the display and above the rounding error of a
+ * float in the ppO2 range. */
+#define FLUSH_PPO2_COMPARE_TOLERANCE_BAR 0.0001f
+
 /* Colour escape character for one value of the flush ppO2 field. All values are in bar.
  * The value is red ('\025') if it is below the low limit lo or above the high limit hi. The comparisons are strict:
  * a value exactly at a limit is not red. This is the same comparison as in the gas list; the limits differ, see
  * t7_flushPpO2Field().
  * Otherwise it is grey ('\031') if the reference ppO2 is usable (not below 0) and the value is within
- * FLUSH_PPO2_SETPOINT_BAND_BAR of it; a value exactly at the edge of the band is grey (<=).
+ * FLUSH_PPO2_SETPOINT_BAND_BAR of it; a value exactly at the edge of the band is grey (<=, with a rounding tolerance).
  * Otherwise it is normal ('\020'). Red wins over grey.
  * A colour stays selected until the next colour character, so each line starts with its own. */
 static char t7_flushPpO2Colour(float value, float lo, float hi, float reference)
@@ -2354,7 +2359,7 @@ static char t7_flushPpO2Colour(float value, float lo, float hi, float reference)
     {
         return '\025';
     }
-    if((reference >= 0.0f) && (fabsf(value - reference) <= FLUSH_PPO2_SETPOINT_BAND_BAR))
+    if((reference >= 0.0f) && (fabsf(value - reference) <= (FLUSH_PPO2_SETPOINT_BAND_BAR + FLUSH_PPO2_COMPARE_TOLERANCE_BAR)))
     {
         return '\031';
     }
