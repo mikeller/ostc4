@@ -1546,16 +1546,21 @@ static void testClassification(void)
 /* Is the ascent held back by a stop or ceiling? Read only input of the decompression state */
 static void testConstrained(void)
 {
-	CHECK(ascentGuide_ascentConstrained(false, 30.0f, 0.0f, 0.0f), "unknown deco state is not constrained");
-	CHECK(!ascentGuide_ascentConstrained(true, 30.0f, 0.0f, 0.0f), "no obligation is constrained");
-	CHECK(!ascentGuide_ascentConstrained(true, 30.0f, 0.0f, 21.0f), "30 m with the next stop at 21 m");
-	CHECK(ascentGuide_ascentConstrained(true, 24.0f, 0.0f, 21.0f), "24 m with the next stop at 21 m");
-	CHECK(ascentGuide_ascentConstrained(true, 21.0f, 0.0f, 21.0f), "at the stop");
-	CHECK(ascentGuide_ascentConstrained(true, 18.0f, 0.0f, 21.0f), "above the stop");
-	CHECK(!ascentGuide_ascentConstrained(true, 30.0f, 20.0f, 0.0f), "30 m with a ceiling at 20 m");
-	CHECK(!ascentGuide_ascentConstrained(true, 23.5f, 20.0f, 0.0f), "23.5 m with a ceiling at 20 m");
-	CHECK(ascentGuide_ascentConstrained(true, 22.5f, 20.0f, 0.0f), "22.5 m with a ceiling at 20 m");
-	CHECK(ascentGuide_ascentConstrained(true, 20.0f, 20.0f, 0.0f), "at the ceiling");
+	CHECK(ascentGuide_ascentConstrained(false, 30.0f, 0.0f, 0.0f, false), "unknown deco state is not constrained");
+	CHECK(!ascentGuide_ascentConstrained(true, 30.0f, 0.0f, 0.0f, false), "no obligation is constrained");
+	CHECK(!ascentGuide_ascentConstrained(true, 30.0f, 0.0f, 21.0f, false), "30 m with the next stop at 21 m");
+	CHECK(ascentGuide_ascentConstrained(true, 24.0f, 0.0f, 21.0f, false), "24 m with the next stop at 21 m");
+	CHECK(ascentGuide_ascentConstrained(true, 21.0f, 0.0f, 21.0f, false), "at the stop");
+	CHECK(ascentGuide_ascentConstrained(true, 18.0f, 0.0f, 21.0f, false), "above the stop");
+	CHECK(!ascentGuide_ascentConstrained(true, 30.0f, 20.0f, 0.0f, false), "30 m with a ceiling at 20 m");
+	CHECK(!ascentGuide_ascentConstrained(true, 23.5f, 20.0f, 0.0f, false), "23.5 m with a ceiling at 20 m");
+	CHECK(ascentGuide_ascentConstrained(true, 22.5f, 20.0f, 0.0f, false), "22.5 m with a ceiling at 20 m");
+	CHECK(ascentGuide_ascentConstrained(true, 20.0f, 20.0f, 0.0f, false), "at the ceiling");
+	/* a running safety stop countdown holds the diver, with or without a decompression obligation */
+	CHECK(ascentGuide_ascentConstrained(true, 5.0f, 0.0f, 0.0f, true), "safety stop without obligation");
+	CHECK(ascentGuide_ascentConstrained(true, 30.0f, 0.0f, 0.0f, true), "the safety stop flag does not depend on the depth");
+	CHECK(ascentGuide_ascentConstrained(false, 5.0f, 0.0f, 0.0f, true), "safety stop with unknown deco state");
+	CHECK(!ascentGuide_ascentConstrained(true, 5.0f, 0.0f, 0.0f, false), "no safety stop and no obligation");
 }
 
 /* Bar geometry --------------------------------------------------------------------*/

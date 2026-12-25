@@ -133,7 +133,7 @@ typedef struct
 } SAscentGuideClassState;
 
 float ascentGuide_tolerance(float target_m_per_min);
-bool ascentGuide_ascentConstrained(bool decoKnown, float depth_m, float ceiling_m, float stopDepth_m);
+bool ascentGuide_ascentConstrained(bool decoKnown, float depth_m, float ceiling_m, float stopDepth_m, bool safetyStopHold);
 uint8_t ascentGuide_classify(SAscentGuideClassState *state, bool speedValid, float speed_m_per_min, bool targetValid, float target_m_per_min,
 		bool warning, bool slowSuppressed, uint32_t now_ms);
 
