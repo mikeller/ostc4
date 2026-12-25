@@ -64,7 +64,10 @@ until 8 s of data exist and when
 * the newest sample is older than 1.5 s,
 * there is a gap of more than 2 s, the time stamps run backwards, or the depth
   jumps by more than 4 m/s (the history is discarded),
-* a sample is NaN or infinite (ignored), or a time stamp repeats (ignored).
+
+A sample which is NaN or infinite, and a sample with the time stamp of the one
+before, are skipped without discarding the history. They make the estimate
+unavailable only through the first rule: when no valid sample arrives for 1.5 s.
 
 The time stamps are 32 bit and unsigned, so a wrap of the tick is handled.
 
