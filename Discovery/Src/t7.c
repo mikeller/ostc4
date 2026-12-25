@@ -2330,12 +2330,13 @@ static float t7_freeGasPpO2(uint8_t o2PerCent)
 }
 
 /* A flush ppO2 value this close to the current setpoint (in bar) is drawn grey: the cells would see about the same
- * ppO2 with this gas as with the loop, so it is no use for a cell check. To be confirmed by the Maintainer. */
+ * ppO2 with this gas as with the loop, so it is no use for a cell check. The band was confirmed by the Maintainer. */
 #define FLUSH_PPO2_SETPOINT_BAND_BAR 0.10f
 
 /* Colour escape character for one value of the flush ppO2 field. All values are in bar.
  * The value is red ('\025') if it is below the low limit lo or above the high limit hi. The comparisons are strict:
- * a value exactly at a limit is not red. This is the rule of the gas list.
+ * a value exactly at a limit is not red. This is the same comparison as in the gas list; the limits differ, see
+ * t7_flushPpO2Field().
  * Otherwise it is grey ('\031') if the reference ppO2 is usable (not below 0) and the value is within
  * FLUSH_PPO2_SETPOINT_BAND_BAR of it; a value exactly at the edge of the band is grey (<=).
  * Otherwise it is normal ('\020'). Red wins over grey.
@@ -2382,7 +2383,9 @@ static void t7_flushPpO2Field(void)
     uint8_t diluentId = stateUsed->lifeData.lastDiluent_GasIdInSettings;
     bool diluentValid = (diluentId > NUM_OFFSET_DILUENT) && (diluentId <= (2 * NUM_GASES));
     float limitLow = (float)(settingsGetPointer()->ppO2_min) / 100;
-    float limitHigh = (float)(actualLeftMaxDepth(stateUsed) ? settingsGetPointer()->ppO2_max_deco : settingsGetPointer()->ppO2_max_std) / 100;
+    /* A flush is a short transient exposure, not a long-term one: always use the higher (deco) maximum ppO2 as the high
+     * limit, and not ppO2_max_std as the gas list does until the diver is 3 m above the maximum depth. */
+    float limitHigh = (float)(settingsGetPointer()->ppO2_max_deco) / 100;
     float diluentPpO2 = diluentValid ? t7_freeGasPpO2(stateUsed->diveSettings.gas[diluentId].oxygen_percentage) : 0.0f;
     float oxygenPpO2 = t7_freeGasPpO2(100);
     float reference = stateUsed->lifeData.ppO2;
