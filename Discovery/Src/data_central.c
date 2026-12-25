@@ -74,6 +74,7 @@
 #include "configuration.h"
 #include "tHome.h"
 #include "t3.h"
+#include "ascent_guide.h"
 
 static SDiveState stateReal = { 0 };
 SDiveState stateSim = { 0 };
@@ -1015,6 +1016,102 @@ uint8_t drawingColor_from_ascentspeed(float speed)
     }
     lastColor = color;
     return color;
+}
+
+
+/* Ascent rate guide (informational display aid, see ascent_guide.h).
+ * The state is updated once per display cycle from the data of the state in use.
+ * The estimate is independent of lifeData.ascent_rate_meter_per_min, which is
+ * only read to show the existing excessive ascent warning. */
+static SAscentGuide ascentGuide;
+static const SDiveState *ascentGuideSource = NULL;		/* state which fed the estimator */
+static uint32_t ascentGuideLastSampleTick;				/* time stamp of the newest frame (time base of the sample) */
+static uint32_t ascentGuideLastSampleLocalTick;			/* local time at which this frame was noticed */
+
+/* Read only use of the decompression information: is the ascent held back by a stop or ceiling, or is this
+ * not known? The decompression calculation and its results are not changed. */
+static bool ascentGuideAscentConstrained(const SDiveState *state)
+{
+	const SDecoinfo *pDecoinfo = getDecoInfo();
+	uint8_t stopDepth = 0;
+	uint16_t stopLength = 0;
+	bool decoKnown = (time_elapsed_ms(pDecoinfo->tickstamp, HAL_GetTick()) <= MAX_AGE_DECOINFO_MS);
+
+	if(pDecoinfo->output_time_to_surface_seconds)
+	{
+		tHome_findNextStop(pDecoinfo->output_stop_length_seconds, &stopDepth, &stopLength);
+	}
+	return ascentGuide_ascentConstrained(decoKnown, state->lifeData.depth_meter, pDecoinfo->output_ceiling_meter, (float)stopDepth);
+}
+
+void ascentGuide_update(void)
+{
+	const SDiveState *state = stateUsed;
+	uint32_t tick;
+	uint32_t localTick = HAL_GetTick();
+	float depth;
+	bool depthValid = true;
+
+	if(state->mode != MODE_DIVE)
+	{
+		ascentGuide_reset(&ascentGuide);
+		ascentGuideSource = NULL;
+		return;
+	}
+
+	if(ascentGuideSource != state)				/* start of the dive or switch between real dive and simulation */
+	{
+		ascentGuide_reset(&ascentGuide);
+		ascentGuideSource = state;
+		ascentGuideLastSampleTick = 0;
+		ascentGuideLastSampleLocalTick = localTick;
+	}
+
+	if(state == &stateReal)
+	{
+		uint32_t tickCheck;
+		uint8_t tries = 0;
+
+		/* tick and depth are written by the data exchange interrupt: use the pair of one frame */
+		do
+		{
+			tick = state->pressure_uTick_new;			/* time of the sample taken by the RTE */
+			depth = state->lifeData.depth_meter;
+			tickCheck = state->pressure_uTick_new;
+			tries++;
+		} while((tick != tickCheck) && (tries < 3));
+		if(tick != tickCheck)
+		{
+			depthValid = false;
+		}
+		if(state->data_old__lost_connection_to_slave)
+		{
+			depthValid = false;					/* data was not updated */
+		}
+	}
+	else
+	{
+		tick = localTick;						/* simulation: depth is calculated, no sample time available */
+		depth = state->lifeData.depth_meter;
+	}
+
+	if(depthValid)
+	{
+		if(tick != ascentGuideLastSampleTick)
+		{
+			ascentGuideLastSampleTick = tick;
+			ascentGuideLastSampleLocalTick = localTick;
+		}
+		ascentGuide_addSample(&ascentGuide, tick, depth);
+	}
+	/* "now" in the time base of the samples: the RTE and the main CPU do not share a clock */
+	ascentGuide_evaluate(&ascentGuide, &settingsGetPointer()->ascentGuide, ascentGuideLastSampleTick + (localTick - ascentGuideLastSampleLocalTick),
+			depthValid, depth, (state->warnings.ascentRateHigh != 0), ascentGuideAscentConstrained(state));
+}
+
+const SAscentGuide* ascentGuide_get(void)
+{
+	return &ascentGuide;
 }
 
 void formatStringOfTime(char* pString, uint8_t strLen, RTC_TimeTypeDef Stime, uint8_t showAlive, uint8_t showSeconds)

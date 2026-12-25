@@ -57,6 +57,7 @@ typedef enum
 #ifdef ENABLE_CO2_SUPPORT
 		LCC_CO2,
 #endif
+		LLC_AscentRate,				/* keep behind the optional entries to not shift the IDs stored in the settings */
 		LLC_END
 
 } customview_llc_t;

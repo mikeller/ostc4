@@ -242,6 +242,7 @@
 #include "hud.h"
 #include "tempstick.h"
 #include "cavemode.h"
+#include "ascent_guide.h"
 
 #ifdef DEMOMODE
 #include "demo.h"
@@ -570,6 +571,7 @@ int main(void)
                 }
             }
             check_warning();
+            ascentGuide_update();						/* informational ascent rate field, uses the result of check_warning() */
             updateMiniLiveLogbook(1);
 #ifdef ENABLE_CAVEMODE
             caveMode_Update(stateUsedWrite);

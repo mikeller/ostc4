@@ -2177,6 +2177,19 @@ static uint8_t text_DE_Save[] = "Speichere";
 static uint8_t text_FR_Save[] = "";
 static uint8_t text_IT_Save[] = "";
 static uint8_t text_ES_Save[] = "";
+
+static uint8_t text_EN_AscentRate[] = "Ascent rate";
+static uint8_t text_DE_AscentRate[] = "Aufstiegsrate";
+static uint8_t text_FR_AscentRate[] = "";
+static uint8_t text_IT_AscentRate[] = "";
+static uint8_t text_ES_AscentRate[] = "";
+
+static uint8_t text_EN_TargetRate[] = "Target rate";
+static uint8_t text_DE_TargetRate[] = "Zielrate";
+static uint8_t text_FR_TargetRate[] = "";
+static uint8_t text_IT_TargetRate[] = "";
+static uint8_t text_ES_TargetRate[] = "";
+
 /* Lookup Table -------------------------------------------------------------*/
 
 const tText text_array[] =
@@ -2523,6 +2536,10 @@ const tText text_array2[] =
 	{(uint8_t)TXT3BYTE_Target,	{text_EN_Target, text_DE_Target, text_FR_Target, text_IT_Target, text_ES_Target}},
 	{(uint8_t)TXT3BYTE_Memory,	{text_EN_Memory, text_DE_Memory, text_FR_Memory, text_IT_Memory, text_ES_Memory}},
 	{(uint8_t)TXT3BYTE_Save,	{text_EN_Save, text_DE_Save, text_FR_Save, text_IT_Save, text_ES_Save}},
+	{(uint8_t)TXT3BYTE_AscentRate,	{text_EN_AscentRate, text_DE_AscentRate, text_FR_AscentRate, text_IT_AscentRate, text_ES_AscentRate}},
+	{(uint8_t)TXT3BYTE_TargetRate,	{text_EN_TargetRate, text_DE_TargetRate, text_FR_TargetRate, text_IT_TargetRate, text_ES_TargetRate}},
 
 
 };
+
+const uint16_t text_array2_count = sizeof(text_array2) / sizeof(text_array2[0]);
