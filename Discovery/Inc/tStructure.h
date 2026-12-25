@@ -372,6 +372,16 @@
 
 #define StMOption_GNSS						_MB(2,PAGE_SURF_CUST_OPT,5,0,0)
 
+/* The ascent rate page is not a line of the option menu (MAXLINES = 6) => line 7 */
+#define StMOption_AscentRate				_MB(2,PAGE_SURF_CUST_OPT,7,0,0)
+#define StMOption_AscentRate_Target			_MB(2,PAGE_SURF_CUST_OPT,7,1,0)
+#define StMOption_AscentRate_Band1Enable	_MB(2,PAGE_SURF_CUST_OPT,7,2,0)
+#define StMOption_AscentRate_Band1			_MB(2,PAGE_SURF_CUST_OPT,7,3,0)
+#define StMOption_AscentRate_Band2Enable	_MB(2,PAGE_SURF_CUST_OPT,7,4,0)
+#define StMOption_AscentRate_Band2			_MB(2,PAGE_SURF_CUST_OPT,7,5,0)
+#define StMOption_AscentRate_Band3Enable	_MB(2,PAGE_SURF_CUST_OPT,7,6,0)
+#define StMOption_AscentRate_Band3			_MB(2,PAGE_SURF_CUST_OPT,7,7,0)
+
 /* PAGE 9 */
 #define StMSYS		_MB(2,9,0,0,0)
 

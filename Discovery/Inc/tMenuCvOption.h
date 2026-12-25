@@ -49,6 +49,7 @@ enum CVOPTIONS						/* the order defines the priority as well */
 		CVOPT_HUD,
 		CVOPT_Cave,
 		CVOPT_Timer,
+		CVOPT_AscentRate,
 		CVOPT_END,
 		CVOPT_NEXT					/* not a view but the next button */
 };

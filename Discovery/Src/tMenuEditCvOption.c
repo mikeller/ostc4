@@ -39,6 +39,8 @@
 
 #include "cv_heartbeat.h"
 #include "logbook_miniLive.h"
+#include "ascent_guide.h"
+#include "unit.h"
 
 
 
@@ -300,6 +302,195 @@ void openEdit_Timer(void)
 
     setEvent(StMOption_Timer_Value, (uint32_t)OnAction_Timer);
     startEdit();
+}
+
+/* Ascent rate page: target rate of the ascent rate guide.
+ *
+ * L1    target rate at the bottom: the rate at all depths, unless a line below applies.
+ *       Without a rate there is no target.
+ * L2-L4 optional lines: [] <= depth rate. An enabled line replaces the target rate
+ *       at this depth and shallower. If several enabled lines apply, the one with
+ *       the smallest depth is used. The lines may be in any order, the depths have
+ *       to differ. Checking a line continues with its depth and rate.
+ *
+ * Depths and rates are shown in the unit system of the device and stored in
+ * metres and 0.1 m/min. A value of 0 means "not set". A "!" at the end of a
+ * line marks a line which prevents a target. */
+
+#define AR_MENU_LABEL_X			(30)
+#define AR_MENU_CHECK_X1		(95)		/* checkbox 30 .. 95 */
+#define AR_MENU_COMPARE_X		(100)
+#define AR_MENU_DEPTH_X			(160)		/* depth field of the band lines */
+#define AR_MENU_DEPTH_UNIT_X	(240)
+#define AR_MENU_RATE_X			(333)		/* rate field of all lines, matches the depth template */
+#define AR_MENU_RATE_UNIT_X		(440)
+#define AR_MENU_ISSUE_X			(740)
+#define AR_MENU_DEPTH_TEMPLATE	"###       ##.#"	/* 7 blanks of 14 pixel between the digits of the depth and the rate */
+
+static const uint32_t ascentRateBandEnableId[ASCENT_GUIDE_BANDS] = {StMOption_AscentRate_Band1Enable, StMOption_AscentRate_Band2Enable, StMOption_AscentRate_Band3Enable};
+static const uint32_t ascentRateBandId[ASCENT_GUIDE_BANDS] = {StMOption_AscentRate_Band1, StMOption_AscentRate_Band2, StMOption_AscentRate_Band3};
+static const uint16_t ascentRateBandY[ASCENT_GUIDE_BANDS] = {ME_Y_LINE2, ME_Y_LINE3, ME_Y_LINE4};
+
+/* index of the band of an edit ID of the page, ASCENT_GUIDE_BANDS if it is none */
+static uint8_t ascentRateBandIndex(uint32_t editId)
+{
+    uint8_t band;
+
+    for(band = 0; band < ASCENT_GUIDE_BANDS; band++)
+    {
+        if((editId == ascentRateBandId[band]) || (editId == ascentRateBandEnableId[band]))
+        {
+            break;
+        }
+    }
+    return band;
+}
+
+/* "!" behind the lines which prevent a target */
+static void ascentRateShowIssue(uint16_t y, bool issue)
+{
+    clean_content(AR_MENU_ISSUE_X, 799, y, &FontT48);		/* writing a blank does not remove a "!" written before */
+    if(issue)
+    {
+        write_label_var(AR_MENU_ISSUE_X, 799, y, &FontT48, "!");
+    }
+}
+
+static void ascentRateShowIssues(void)
+{
+    uint8_t issues = ascentGuide_cfgCheck(&settingsGetPointer()->ascentGuide);
+    uint8_t band;
+
+    ascentRateShowIssue(ME_Y_LINE1, (issues & ASCENT_GUIDE_ISSUE_BASE) != 0);
+    for(band = 0; band < ASCENT_GUIDE_BANDS; band++)
+    {
+        ascentRateShowIssue(ascentRateBandY[band], (issues & ASCENT_GUIDE_ISSUE_BAND(band)) != 0);
+    }
+}
+
+static uint8_t OnAction_AscentRateBandEnable(uint32_t editId, uint8_t blockNumber, uint8_t digitNumber, uint8_t digitContent, uint8_t action)
+{
+    SAscentGuideCfg *cfg = &settingsGetPointer()->ascentGuide;
+    uint8_t band = ascentRateBandIndex(editId);
+
+    if(band < ASCENT_GUIDE_BANDS)
+    {
+        cfg->enable ^= (uint8_t)(1u << band);
+        tMenuEdit_set_on_off(editId, (cfg->enable >> band) & 1u);
+        ascentRateShowIssues();
+        if(cfg->enable & (1u << band))
+        {
+            return EXIT_TO_NEXT_MENU;				/* continue with the depth and the rate of the line */
+        }
+    }
+    return UNSPECIFIC_RETURN;
+}
+
+static uint8_t OnAction_AscentRateValue(uint32_t editId, uint8_t blockNumber, uint8_t digitNumber, uint8_t digitContent, uint8_t action)
+{
+    SAscentGuideCfg *cfg = &settingsGetPointer()->ascentGuide;
+    bool nonMetric = (settingsGetPointer()->nonMetricalSystem != 0);
+    uint8_t digitContentNew;
+    uint32_t value1 = 0;
+    uint32_t value2 = 0;
+    uint32_t value3 = 0;
+    uint16_t rateDisplay;
+    uint8_t band;
+
+    switch(action)
+    {
+        case ACTION_BUTTON_ENTER:
+            return digitContent;
+
+        case ACTION_BUTTON_ENTER_FINAL:
+            band = ascentRateBandIndex(editId);
+            if(band < ASCENT_GUIDE_BANDS)
+            {
+                evaluateNewString(editId, &value1, &value2, &value3, 0);
+                cfg->depth_m[band] = ascentGuide_depthFromDisplay((uint16_t)value1, nonMetric);
+                cfg->rate_dm[band] = ascentGuide_rateFromDisplay_dm((uint16_t)(value2 * 10u + value3), nonMetric);
+                rateDisplay = ascentGuide_rateToDisplay_dm(cfg->rate_dm[band], nonMetric);
+                tMenuEdit_newInput(editId, ascentGuide_depthToDisplay(cfg->depth_m[band], nonMetric), rateDisplay / 10u, rateDisplay % 10u, 0);
+            }
+            else
+            {
+                evaluateNewString(editId, &value1, &value2, 0, 0);
+                cfg->baseRate_dm = ascentGuide_rateFromDisplay_dm((uint16_t)(value1 * 10u + value2), nonMetric);
+                rateDisplay = ascentGuide_rateToDisplay_dm(cfg->baseRate_dm, nonMetric);
+                tMenuEdit_newInput(editId, rateDisplay / 10u, rateDisplay % 10u, 0, 0);
+            }
+            ascentRateShowIssues();
+            break;
+
+        case ACTION_BUTTON_NEXT:
+            digitContentNew = digitContent + 1;
+            if(digitContentNew > '9')
+            {
+                digitContentNew = '0';
+            }
+            return digitContentNew;
+
+        case ACTION_BUTTON_BACK:
+            digitContentNew = digitContent - 1;
+            if(digitContentNew < '0')
+            {
+                digitContentNew = '9';
+            }
+            return digitContentNew;
+
+        default:
+            break;
+    }
+    return UNSPECIFIC_RETURN;
+}
+
+void openEdit_AscentRate(void)
+{
+    const SAscentGuideCfg *cfg = &settingsGetPointer()->ascentGuide;
+    bool nonMetric = (settingsGetPointer()->nonMetricalSystem != 0);
+    char text[32];
+    char unitRate[24];
+    char unitDepth[16];
+    uint16_t rateDisplay;
+    uint8_t band;
+
+    set_globalState(StMOption_AscentRate);
+    resetMenuEdit(CLUT_MenuPageCvOption);
+
+    snprintf(text, 32, "\001%c%c", TXT_3BYTE, TXT3BYTE_AscentRate);
+    write_topline(text);
+
+    snprintf(unitRate, sizeof(unitRate), "\016\016%c%c/min\017", unit_depth_char1(), unit_depth_char2());
+    snprintf(unitDepth, sizeof(unitDepth), "\016\016%c%c\017", unit_depth_char1(), unit_depth_char2());
+
+    snprintf(text, 32, "%c%c:", TXT_3BYTE, TXT3BYTE_TargetRate);
+    write_label_var(AR_MENU_LABEL_X, AR_MENU_RATE_X - 1, ME_Y_LINE1, &FontT48, text);
+    rateDisplay = ascentGuide_rateToDisplay_dm(cfg->baseRate_dm, nonMetric);
+    write_field_udigit(StMOption_AscentRate_Target, AR_MENU_RATE_X, 800, ME_Y_LINE1, &FontT48, "##.#", rateDisplay / 10u, rateDisplay % 10u, 0, 0);
+    write_label_var(AR_MENU_RATE_UNIT_X, 800, ME_Y_LINE1, &FontT48, unitRate);
+
+    for(band = 0; band < ASCENT_GUIDE_BANDS; band++)
+    {
+        rateDisplay = ascentGuide_rateToDisplay_dm(cfg->rate_dm[band], nonMetric);
+        write_field_on_off(ascentRateBandEnableId[band], AR_MENU_LABEL_X, AR_MENU_CHECK_X1, ascentRateBandY[band], &FontT48, "", (cfg->enable >> band) & 1u);
+        write_label_var(AR_MENU_COMPARE_X, AR_MENU_DEPTH_X - 1, ascentRateBandY[band], &FontT48, "<=");
+        write_field_udigit(ascentRateBandId[band], AR_MENU_DEPTH_X, 800, ascentRateBandY[band], &FontT48, AR_MENU_DEPTH_TEMPLATE,
+                ascentGuide_depthToDisplay(cfg->depth_m[band], nonMetric), rateDisplay / 10u, rateDisplay % 10u, 0);
+        write_label_var(AR_MENU_DEPTH_UNIT_X, AR_MENU_RATE_X - 1, ascentRateBandY[band], &FontT48, unitDepth);
+        write_label_var(AR_MENU_RATE_UNIT_X, 800, ascentRateBandY[band], &FontT48, unitRate);
+    }
+    ascentRateShowIssues();
+
+    setEvent(StMOption_AscentRate_Target, (uint32_t)OnAction_AscentRateValue);
+    for(band = 0; band < ASCENT_GUIDE_BANDS; band++)
+    {
+        setEvent(ascentRateBandEnableId[band], (uint32_t)OnAction_AscentRateBandEnable);
+        setEvent(ascentRateBandId[band], (uint32_t)OnAction_AscentRateValue);
+    }
+
+    tMenuEdit_select(StMOption_AscentRate_Target);
+
+    write_buttonTextline(TXT2BYTE_ButtonBack, TXT2BYTE_ButtonEnter, TXT2BYTE_ButtonNext);
 }
 
 void openEdit_Cave(void)
