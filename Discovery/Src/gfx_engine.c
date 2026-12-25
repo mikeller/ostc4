@@ -3719,8 +3719,11 @@ static int8_t GFX_write__Modify_helper(char *cText, const char *pTextInput, uint
 	counter = 0;
 	while((counter < 100) && (*(char*)pText != 0) && (*(char*)pText != '\r') && (*(char*)pText != '\n'))
 	{
-		if((*(char*)pText) == TXT_2BYTE)
+		if(((*(char*)pText) == TXT_2BYTE) || ((*(char*)pText) == TXT_3BYTE))	/* expand the text to measure it like any other text token */
 		{
+			bool isText3 = ((*(char*)pText) == TXT_3BYTE);
+			uint32_t entries = isText3 ? text_array2_count : ((int)TXT2BYTE_END-(int)TXT2BYTE_START);
+
 			backup = pText;
 			
 			found = 0;
@@ -3728,9 +3731,10 @@ static int8_t GFX_write__Modify_helper(char *cText, const char *pTextInput, uint
 			textId = (int8_t)*(char*)(pText + 1);
 			if(textId != 0)
 			{
-				for(j=0;j<(int)TXT2BYTE_END-(int)TXT2BYTE_START;j++)
+				for(j=0;j<entries;j++)
 				{
-					if((uint8_t)text_array2[j].code == (uint8_t)textId)
+					/* the codes of the 2 byte texts are above those of the 3 byte texts */
+					if(((uint8_t)text_array2[j].code == textId) && (!isText3 || (textId < (uint8_t)TXT2BYTE_START)))
 					{
 						found = 1;
 						break;
