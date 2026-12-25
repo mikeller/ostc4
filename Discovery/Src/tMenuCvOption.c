@@ -319,7 +319,7 @@ uint8_t tMCvOption_BuildDynamicContentList()
 			disableLineOfMenu(StMOption, index + 1);
 		}
 	}
-	return activeLines;
+	return (hasNextButton != 0) ? MAXLINES : activeLines;		/* the NEXT button is in the last line: the cursor has to reach it, the lines between are disabled */
 }
 
 /* Private functions ---------------------------------------------------------*/
