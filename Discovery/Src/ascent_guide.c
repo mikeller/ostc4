@@ -369,11 +369,15 @@ float ascentGuide_tolerance(float target_m_per_min)
 	return (tol > ASCENT_GUIDE_TOL_ABS) ? tol : ASCENT_GUIDE_TOL_ABS;
 }
 
-/* true if the diver can not ascend faster because of a decompression stop or
- * ceiling, or if this is not known: a slow ascent is then no deviation.
- * Read only use of the deco information. */
-bool ascentGuide_ascentConstrained(bool decoKnown, float depth_m, float ceiling_m, float stopDepth_m)
+/* true if the diver is held back by a decompression stop or ceiling, by a running
+ * safety stop countdown (safetyStopHold), or if this is not known: a slow ascent is
+ * then no deviation. Read only use of the deco information. */
+bool ascentGuide_ascentConstrained(bool decoKnown, float depth_m, float ceiling_m, float stopDepth_m, bool safetyStopHold)
 {
+	if(safetyStopHold)
+	{
+		return true;								/* the diver holds the safety stop: not a deviation, also without a deco obligation */
+	}
 	if(!decoKnown)
 	{
 		return true;
@@ -439,7 +443,7 @@ static uint8_t zoneOfSpeed(uint8_t previous, float speed, float target)
  *  - the existing excessive ascent warning has the highest priority and is not delayed
  *  - on target is shown at once
  *  - too fast is shown after FAST_PERSIST, too slow after SLOW_PERSIST in the range. Until then the normal colour is shown.
- *  - too slow is never shown while the ascent is constrained by a stop or ceiling (slowSuppressed)
+ *  - too slow is never shown while the ascent is constrained by a stop, a ceiling or a running safety stop (slowSuppressed)
  *  - neither too slow nor too fast is shown for GRACE after a change of the target (the time in the range starts
  *    after that), because the diver and the estimate need time to follow. The bar still shows the deviation.
  *  - without a valid speed or target, at a stationary depth and in a descent the colour is normal

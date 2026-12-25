@@ -26,7 +26,7 @@ The feature is experimental until it has been validated on hardware, see
 |------|---------|
 | `Common/Inc/ascent_guide_cfg.h` | configuration type and limits (also used by `settings.h`) |
 | `Discovery/Src/ascent_guide.c`, `Discovery/Inc/ascent_guide.h` | estimator, target selection, colour classification, bar geometry and drawing, unit conversion (standard C only, tested on the host) |
-| `Discovery/Src/data_central.c` | `ascentGuide_update()`: feeds the module from the state in use, once per display cycle (called from `base.c`), and reads the decompression state |
+| `Discovery/Src/data_central.c` | `ascentGuide_update()`: feeds the module from the state in use, once per display cycle (called from `base.c`), and reads the decompression state and the safety stop countdown |
 | `Discovery/Src/t7.c` | the field (painter, text) |
 | `Discovery/Src/tMenuEditCvOption.c`, `tMenuCvOption.c`, `tMenuCvOptionText.c` | target configuration page in the custom view options |
 | `Discovery/Src/tMenuEdit.c` | `EXIT_TO_NEXT_MENU` is also accepted from a switch or button (it was only handled while a number was edited) |
@@ -252,7 +252,7 @@ Constants (`ascent_guide.h`) and why:
 | too slow persistence | 10 s | The estimate needs 6.1 s to 50 % and 9.3 s to 90 % of a step (6 to 9 s for the start of an ascent). A diver who accelerates over 10 s is never shown too slow, one who needs 20 s is (17 of 40 traces at 3 m/min). |
 | too fast persistence | 3 s | With 0 s and a tolerance of 0.2 m/min, 7 % of the time at 10 cm depth motion were red although the target was held; with 0.3 m/min and 3 s there are no false red up to 15 cm. |
 | grace time | 15 s | After a change of the target (a depth boundary) neither too slow nor too fast is shown, and the persistence starts after it. The estimate needs 9 s and the diver a few seconds to follow: without it every change of the target to a lower rate gave red for about 10 s although the diver followed at once. A diver who reacts after 40 s is shown red. |
-| stop or ceiling margin | 3 m | No too slow while the depth is within 3 m of the next stop or of the ceiling, or if the decompression state is older than 2 minutes or not calculated yet. The deco state is only read. |
+| stop or ceiling margin | 3 m | No too slow while the depth is within 3 m of the next stop or of the ceiling, while a safety stop countdown is running, or if the decompression state is older than 2 minutes or not calculated yet. The deco state and the safety stop countdown are only read. |
 
 Red (too fast) is not suppressed by a stop and the warning never waits for any of
 this.
@@ -344,7 +344,9 @@ flipped.
    ceiling and at the stops: never yellow. Ascend slower than the target between
    the stops, more than 3 m below the next stop: yellow after 10 s. Check a dive
    without deco (no stop information): yellow only as described. Also check the
-   first minutes of a dive (deco state not yet calculated: no yellow).
+   first minutes of a dive (deco state not yet calculated: no yellow), and the
+   safety stop of a dive without deco: while the countdown runs, a slow drift
+   upwards is never yellow.
 6. Warning and the existing functions: ramp to above 30 m/min: red at once, the
    existing ascent graph, depth colour and warnings behave as before. Compare a
    simulated deco dive (ceiling, stops, TTS, planner) and a log of an identical
