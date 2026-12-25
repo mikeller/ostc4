@@ -670,7 +670,7 @@ uint8_t ascentGuide_rateFromDisplay_dm(uint16_t display_dm, bool nonMetric)
 {
 	uint32_t rate_dm = nonMetric ? roundToUint((float)display_dm * METER_PER_FEET) : display_dm;
 
-	if(rate_dm == 0)
+	if(display_dm == 0)							/* the input, not the converted value: 0.1 ft/min is converted to 0 but is set */
 	{
 		return 0;
 	}
@@ -695,7 +695,7 @@ uint8_t ascentGuide_depthFromDisplay(uint16_t display, bool nonMetric)
 {
 	uint32_t depth_m = nonMetric ? roundToUint((float)display * METER_PER_FEET) : display;
 
-	if(depth_m == 0)
+	if(display == 0)							/* the input, not the converted value: 1 ft is converted to 0 m but is set */
 	{
 		return 0;
 	}

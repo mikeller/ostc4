@@ -1706,6 +1706,10 @@ static void testUnits(void)
 	/* limits and "not set" */
 	CHECK(ascentGuide_rateFromDisplay_dm(0, false) == 0 && ascentGuide_rateFromDisplay_dm(0, true) == 0, "rate 0");
 	CHECK(ascentGuide_rateFromDisplay_dm(1, false) == ASCENT_GUIDE_RATE_MIN_DM, "rate below minimum");
+	CHECK(ascentGuide_rateFromDisplay_dm(1, true) == ASCENT_GUIDE_RATE_MIN_DM, "rate of 0.1 ft/min is set, to the minimum (imperial)");
+	CHECK(ascentGuide_depthFromDisplay(1, false) == ASCENT_GUIDE_DEPTH_MIN_M, "depth below minimum");
+	CHECK(ascentGuide_depthFromDisplay(1, true) == ASCENT_GUIDE_DEPTH_MIN_M, "depth of 1 ft is set, to the minimum (imperial)");
+	CHECK(ascentGuide_depthFromDisplay(0, true) == 0, "depth 0 (imperial)");
 	CHECK(ascentGuide_rateFromDisplay_dm(999, false) == ASCENT_GUIDE_RATE_MAX_DM, "rate above maximum");
 	CHECK(ascentGuide_rateFromDisplay_dm(999, true) == ASCENT_GUIDE_RATE_MAX_DM, "rate above maximum (imperial)");
 	CHECK(ascentGuide_depthFromDisplay(0, false) == 0, "depth 0");
