@@ -2323,6 +2323,13 @@ static void t7_ascentRateField(void)
     }
 }
 
+/* The flush ppO2 field only makes sense on a closed circuit rebreather. The mode can change while the field is selected
+ * (bailout), and the field can be selected again without t7_change_field() (return to the primary field). */
+static bool t7_flushPpO2Available(void)
+{
+    return stateUsed->diveSettings.diveMode == DIVEMODE_CCR;
+}
+
 /* ppO2 of the free gas with the given O2 content at the current ambient pressure (no loop, no setpoint) */
 static float t7_freeGasPpO2(uint8_t o2PerCent)
 {
@@ -3161,7 +3168,7 @@ void t7_change_field(uint8_t checkCurrentField)
 			selection_custom_field++;
 			checkAgain = 1;
 		}
-		if((selection_custom_field == LLC_FlushPpO2) && (stateUsed->diveSettings.diveMode != DIVEMODE_CCR))
+		if((selection_custom_field == LLC_FlushPpO2) && !t7_flushPpO2Available())
 		{
 			selection_custom_field++;
 			checkAgain = 1;
@@ -3176,6 +3183,11 @@ void t7_change_field(uint8_t checkCurrentField)
 
 void t7_refresh_divemode_userselected_left_lower_corner(void)
 {
+    if((selection_custom_field == LLC_FlushPpO2) && !t7_flushPpO2Available())
+    {
+        t7_change_field(1);	/* bailout or the timeout back to the primary field: skip the field, it is for CCR only */
+    }
+
     if(!selection_custom_field)
         return;
 
