@@ -2848,7 +2848,8 @@ uint32_t GFX_write_string_color(const tFont *Font, GFX_DrawCfgWindow* hgfx, cons
 
 static uint32_t GFX_write_substring(GFX_CfgWriteString* cfg, GFX_DrawCfgWindow* hgfx, uint8_t textId, int8_t nextCharFor2Byte)
 {
-	uint8_t i, j;
+	uint8_t i;
+	uint16_t j;									/* index into text_array2, which has more than 255 entries */
 	uint32_t found;
 	uint32_t pText;
 	uint16_t decodeUTF8;
@@ -2904,15 +2905,18 @@ static uint32_t GFX_write_substring(GFX_CfgWriteString* cfg, GFX_DrawCfgWindow* 
 		}
 		else
 		{
-			startIndex = TXT2BYTE_END + TXT3BYTE_START + 1;
-			endIndex = TXT2BYTE_END + TXT3BYTE_START + TXT3BYTE_END;
+			/* the 3 byte texts are at the end of text_array2, their codes are below those of the 2 byte texts */
+			startIndex = 0;
+#ifndef BOOTLOADER_STANDALONE
+			endIndex = text_array2_count;
+#endif
 		}
 
 		found = 0;
 		for(j=startIndex; j<endIndex;j++)
 		{
 #ifndef BOOTLOADER_STANDALONE
-			if((uint8_t)text_array2[j].code == (uint8_t)nextCharFor2Byte)
+			if(((uint8_t)text_array2[j].code == (uint8_t)nextCharFor2Byte) && ((textId == (uint8_t)TXT_2BYTE) || ((uint8_t)nextCharFor2Byte < (uint8_t)TXT2BYTE_START)))
 			{
 				found = 1;
 				break;
