@@ -1073,13 +1073,14 @@ void ascentGuide_update(void)
 	{
 		uint32_t tickCheck;
 		uint8_t tries = 0;
+		const volatile SDiveState *liveState = state;	/* written by the data exchange interrupt: every read must happen, in this order */
 
 		/* tick and depth are written by the data exchange interrupt: use the pair of one frame */
 		do
 		{
-			tick = state->pressure_uTick_new;			/* time of the sample taken by the RTE */
-			depth = state->lifeData.depth_meter;
-			tickCheck = state->pressure_uTick_new;
+			tick = liveState->pressure_uTick_new;		/* time of the sample taken by the RTE */
+			depth = liveState->lifeData.depth_meter;
+			tickCheck = liveState->pressure_uTick_new;
 			tries++;
 		} while((tick != tickCheck) && (tries < 3));
 		if(tick != tickCheck)
