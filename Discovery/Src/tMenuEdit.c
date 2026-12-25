@@ -1088,10 +1088,15 @@ void evaluateNewString(uint32_t editID, uint32_t *pNewValue1, uint32_t *pNewValu
         i++;
     }
 
-    *pNewValue1 = sum[0];
-    *pNewValue2 = sum[1];
-    *pNewValue3 = sum[2];
-    *pNewValue4 = sum[3];
+    /* the callers pass 0 for the values they do not use */
+    if(pNewValue1)
+        *pNewValue1 = sum[0];
+    if(pNewValue2)
+        *pNewValue2 = sum[1];
+    if(pNewValue3)
+        *pNewValue3 = sum[2];
+    if(pNewValue4)
+        *pNewValue4 = sum[3];
 }
 void evaluateNewStringText(uint32_t editID, uint8_t *pNewString)
 {
