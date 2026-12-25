@@ -2329,9 +2329,22 @@ static float t7_freeGasPpO2(uint8_t o2PerCent)
     return decom_calc_SimppO2_O2based(stateUsed->lifeData.pressure_ambient_bar, o2PerCent, 0.0f);
 }
 
-/* One line of the flush ppO2 field: a tag followed by the value, or "---" if there is no value.
+/* Colour escape character for one value of the flush ppO2 field. All values are in bar.
+ * The value is red ('\025') if it is below the low limit lo or above the high limit hi, normal ('\020') otherwise.
+ * The comparisons are strict: a value exactly at a limit is normal. This is the rule of the gas list.
+ * A colour stays selected until the next colour character, so each line starts with its own. */
+static char t7_flushPpO2Colour(float value, float lo, float hi)
+{
+    if((value < lo) || (value > hi))
+    {
+        return '\025';
+    }
+    return '\020';
+}
+
+/* One line of the flush ppO2 field: a colour character, a tag and the value, or "---" (never coloured) if there is no value.
  * The colour is selected by the first character of the text. */
-static void t7_flushPpO2Line(const char *tag, bool valueValid, float ppO2, uint8_t line)
+static void t7_flushPpO2Line(const char *tag, bool valueValid, float ppO2, char colour, uint8_t line)
 {
     char text[16];
 
@@ -2341,11 +2354,11 @@ static void t7_flushPpO2Line(const char *tag, bool valueValid, float ppO2, uint8
     }
     else if(ppO2 >= 10.0f)
     {
-        snprintf(text, sizeof(text), "\020%s %01.1f", tag, ppO2);
+        snprintf(text, sizeof(text), "%c%s %01.1f", colour, tag, ppO2);
     }
     else
     {
-        snprintf(text, sizeof(text), "\020%s %01.2f", tag, ppO2);
+        snprintf(text, sizeof(text), "%c%s %01.2f", colour, tag, ppO2);
     }
     Gfx_colorsscheme_mod(text, 0);
     GFX_write_string(&FontT48, &t7l3, text, line);
@@ -2357,6 +2370,10 @@ static void t7_flushPpO2Field(void)
     char headerText[4];
     uint8_t diluentId = stateUsed->lifeData.lastDiluent_GasIdInSettings;
     bool diluentValid = (diluentId > NUM_OFFSET_DILUENT) && (diluentId <= (2 * NUM_GASES));
+    float limitLow = (float)(settingsGetPointer()->ppO2_min) / 100;
+    float limitHigh = (float)(actualLeftMaxDepth(stateUsed) ? settingsGetPointer()->ppO2_max_deco : settingsGetPointer()->ppO2_max_std) / 100;
+    float diluentPpO2 = diluentValid ? t7_freeGasPpO2(stateUsed->diveSettings.gas[diluentId].oxygen_percentage) : 0.0f;
+    float oxygenPpO2 = t7_freeGasPpO2(100);
 
     headerText[0] = '\032';
     headerText[1] = '\f';
@@ -2364,8 +2381,8 @@ static void t7_flushPpO2Field(void)
     headerText[3] = 0;
     GFX_write_string(&FontT24, &t7l3, headerText, 0);
 
-    t7_flushPpO2Line("Dil", diluentValid, diluentValid ? t7_freeGasPpO2(stateUsed->diveSettings.gas[diluentId].oxygen_percentage) : 0.0f, 1);
-    t7_flushPpO2Line("O2", true, t7_freeGasPpO2(100), 2);
+    t7_flushPpO2Line("Dil", diluentValid, diluentPpO2, t7_flushPpO2Colour(diluentPpO2, limitLow, limitHigh), 1);
+    t7_flushPpO2Line("O2", true, oxygenPpO2, t7_flushPpO2Colour(oxygenPpO2, limitLow, limitHigh), 2);
 }
 
 
