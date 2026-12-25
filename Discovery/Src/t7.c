@@ -2329,15 +2329,26 @@ static float t7_freeGasPpO2(uint8_t o2PerCent)
     return decom_calc_SimppO2_O2based(stateUsed->lifeData.pressure_ambient_bar, o2PerCent, 0.0f);
 }
 
+/* A flush ppO2 value this close to the current setpoint (in bar) is drawn grey: the cells would see about the same
+ * ppO2 with this gas as with the loop, so it is no use for a cell check. To be confirmed by the Maintainer. */
+#define FLUSH_PPO2_SETPOINT_BAND_BAR 0.10f
+
 /* Colour escape character for one value of the flush ppO2 field. All values are in bar.
- * The value is red ('\025') if it is below the low limit lo or above the high limit hi, normal ('\020') otherwise.
- * The comparisons are strict: a value exactly at a limit is normal. This is the rule of the gas list.
+ * The value is red ('\025') if it is below the low limit lo or above the high limit hi. The comparisons are strict:
+ * a value exactly at a limit is not red. This is the rule of the gas list.
+ * Otherwise it is grey ('\031') if the reference ppO2 is usable (not below 0) and the value is within
+ * FLUSH_PPO2_SETPOINT_BAND_BAR of it; a value exactly at the edge of the band is grey (<=).
+ * Otherwise it is normal ('\020'). Red wins over grey.
  * A colour stays selected until the next colour character, so each line starts with its own. */
-static char t7_flushPpO2Colour(float value, float lo, float hi)
+static char t7_flushPpO2Colour(float value, float lo, float hi, float reference)
 {
     if((value < lo) || (value > hi))
     {
         return '\025';
+    }
+    if((reference >= 0.0f) && (fabsf(value - reference) <= FLUSH_PPO2_SETPOINT_BAND_BAR))
+    {
+        return '\031';
     }
     return '\020';
 }
@@ -2374,6 +2385,7 @@ static void t7_flushPpO2Field(void)
     float limitHigh = (float)(actualLeftMaxDepth(stateUsed) ? settingsGetPointer()->ppO2_max_deco : settingsGetPointer()->ppO2_max_std) / 100;
     float diluentPpO2 = diluentValid ? t7_freeGasPpO2(stateUsed->diveSettings.gas[diluentId].oxygen_percentage) : 0.0f;
     float oxygenPpO2 = t7_freeGasPpO2(100);
+    float reference = stateUsed->lifeData.ppO2;
 
     headerText[0] = '\032';
     headerText[1] = '\f';
@@ -2381,8 +2393,8 @@ static void t7_flushPpO2Field(void)
     headerText[3] = 0;
     GFX_write_string(&FontT24, &t7l3, headerText, 0);
 
-    t7_flushPpO2Line("Dil", diluentValid, diluentPpO2, t7_flushPpO2Colour(diluentPpO2, limitLow, limitHigh), 1);
-    t7_flushPpO2Line("O2", true, oxygenPpO2, t7_flushPpO2Colour(oxygenPpO2, limitLow, limitHigh), 2);
+    t7_flushPpO2Line("Dil", diluentValid, diluentPpO2, t7_flushPpO2Colour(diluentPpO2, limitLow, limitHigh, reference), 1);
+    t7_flushPpO2Line("O2", true, oxygenPpO2, t7_flushPpO2Colour(oxygenPpO2, limitLow, limitHigh, reference), 2);
 }
 
 
