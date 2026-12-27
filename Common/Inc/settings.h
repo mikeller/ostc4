@@ -40,6 +40,7 @@
 
 #include "global_constants.h"
 #include "ascent_guide_cfg.h"
+#include "air_break_cfg.h"
 // From Common/Drivers/
 #include "stm32f4xx_hal.h"
 #include "stm32f4xx_hal_rtc.h"
@@ -363,6 +364,8 @@ typedef struct
 	SGnssCoord gnssCoord;			 /* target coordinates for navigation */
 	/* new in 0xFFFF0033 - ascent rate guide (display only, independent of the ascent rate warning and of the decompression) */
 	SAscentGuideCfg ascentGuide;	 /* target ascent rate of the ascent rate field */
+	/* new in 0xFFFF0034 - air break regime (informational aid, independent of the decompression, off by default) */
+	SAirBreakCfg airBreak;			 /* CNS trigger, durations and ppO2 of the air break */
 } SSettings;
 
 uint8_t writeData(uint8_t *);
