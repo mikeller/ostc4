@@ -442,6 +442,11 @@ extern const uint16_t text_array2_count;
 		   separators in menu text: 9 (\t), 10 (\n), 12 (\f), 13 (\r), 14 and 15 (font change). */
 		TXT3BYTE_AscentRate = 11,
 		TXT3BYTE_TargetRate = 18,
+		TXT3BYTE_AirBreaks = 19,
+		TXT3BYTE_AirBreakCnsTrigger,
+		TXT3BYTE_AirBreakHighTime,
+		TXT3BYTE_AirBreakBreakTime,
+		TXT3BYTE_AirBreakBreakPpO2,
 		TXT3BYTE_END,
 	};
 

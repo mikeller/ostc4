@@ -40,6 +40,7 @@
 #include "cv_heartbeat.h"
 #include "logbook_miniLive.h"
 #include "ascent_guide.h"
+#include "air_break.h"
 #include "unit.h"
 
 
@@ -489,6 +490,158 @@ void openEdit_AscentRate(void)
     }
 
     tMenuEdit_select(StMOption_AscentRate_Target);
+
+    write_buttonTextline(TXT2BYTE_ButtonBack, TXT2BYTE_ButtonEnter, TXT2BYTE_ButtonNext);
+}
+
+/* Air break page: configuration of the air break hint.
+ *
+ * L1 on / off.
+ * L2 CNS at which the regime starts [%].
+ * L3 time on the high ppO2 between two breaks [min].
+ * L4 duration of a break [min].
+ * L5 ppO2 of the break [bar], stored in cbar.
+ *
+ * The number fields step through the range of their field (air_break_cfg.h) and wrap
+ * around at its ends, so no value outside of the range can be entered. The settings
+ * are saved when the page is left. */
+
+#define AB_MENU_LABEL_X			(30)
+#define AB_MENU_VALUE_X			(450)
+#define AB_MENU_UNIT_X			(AB_MENU_VALUE_X + 56)		/* behind a field of two digits */
+#define AB_MENU_UNIT_PPO2_X		(AB_MENU_VALUE_X + 99)		/* behind "0.##" */
+
+typedef struct
+{
+    uint32_t editId;
+    uint8_t min;
+    uint8_t max;
+    uint8_t textId;			/* TXT3BYTE_* of the label */
+    uint16_t y;
+    const char *format;		/* template of the number field */
+} SAirBreakField;
+
+static const SAirBreakField airBreakField[] =
+{
+    {StMOption_AirBreak_CnsTrigger, AIR_BREAK_CNS_TRIGGER_MIN, AIR_BREAK_CNS_TRIGGER_MAX, TXT3BYTE_AirBreakCnsTrigger, ME_Y_LINE2, "##"},
+    {StMOption_AirBreak_HighTime, AIR_BREAK_HIGH_MIN_MIN, AIR_BREAK_HIGH_MIN_MAX, TXT3BYTE_AirBreakHighTime, ME_Y_LINE3, "##"},
+    {StMOption_AirBreak_BreakTime, AIR_BREAK_LOW_MIN_MIN, AIR_BREAK_LOW_MIN_MAX, TXT3BYTE_AirBreakBreakTime, ME_Y_LINE4, "##"},
+    {StMOption_AirBreak_BreakPpO2, AIR_BREAK_LOW_TARGET_MIN, AIR_BREAK_LOW_TARGET_MAX, TXT3BYTE_AirBreakBreakPpO2, ME_Y_LINE5, "0.##"},
+};
+
+#define AB_FIELD_COUNT		(sizeof(airBreakField) / sizeof(airBreakField[0]))
+
+/* index of the field of an edit ID, AB_FIELD_COUNT if it is none */
+static uint8_t airBreakFieldIndex(uint32_t editId)
+{
+    uint8_t index;
+
+    for(index = 0; index < AB_FIELD_COUNT; index++)
+    {
+        if(airBreakField[index].editId == editId)
+        {
+            break;
+        }
+    }
+    return index;
+}
+
+static uint8_t *airBreakFieldValue(SAirBreakCfg *cfg, uint8_t index)
+{
+    switch(index)
+    {
+        case 0:		return &cfg->cnsTrigger_pct;
+        case 1:		return &cfg->highMinutes;
+        case 2:		return &cfg->lowMinutes;
+        default:	return &cfg->lowTarget_cbar;
+    }
+}
+
+static uint8_t OnAction_AirBreakEnable(uint32_t editId, uint8_t blockNumber, uint8_t digitNumber, uint8_t digitContent, uint8_t action)
+{
+    SAirBreakCfg *cfg = &settingsGetPointer()->airBreak;
+
+    cfg->enable = (cfg->enable == 0) ? 1 : 0;
+    tMenuEdit_set_on_off(editId, cfg->enable);
+    return UNSPECIFIC_RETURN;
+}
+
+static uint8_t OnAction_AirBreakValue(uint32_t editId, uint8_t blockNumber, uint8_t digitNumber, uint8_t digitContent, uint8_t action)
+{
+    SAirBreakCfg *cfg = &settingsGetPointer()->airBreak;
+    uint8_t index = airBreakFieldIndex(editId);
+    uint32_t value = 0;
+
+    if(index >= AB_FIELD_COUNT)
+    {
+        return UNSPECIFIC_RETURN;
+    }
+
+    /* the field has two digits, the content is the value as offset to '0' */
+    switch(action)
+    {
+        case ACTION_BUTTON_ENTER:
+            return digitContent;
+
+        case ACTION_BUTTON_ENTER_FINAL:
+            evaluateNewString(editId, &value, 0, 0, 0);
+            if(value < airBreakField[index].min)
+            {
+                value = airBreakField[index].min;
+            }
+            if(value > airBreakField[index].max)
+            {
+                value = airBreakField[index].max;
+            }
+            *airBreakFieldValue(cfg, index) = (uint8_t)value;
+            tMenuEdit_newInput(editId, value, 0, 0, 0);
+            break;
+
+        case ACTION_BUTTON_NEXT:
+            return (uint8_t)('0' + airBreak_cfgStepValue((uint8_t)(digitContent - '0'), airBreakField[index].min, airBreakField[index].max, true));
+
+        case ACTION_BUTTON_BACK:
+            return (uint8_t)('0' + airBreak_cfgStepValue((uint8_t)(digitContent - '0'), airBreakField[index].min, airBreakField[index].max, false));
+
+        default:
+            break;
+    }
+    return UNSPECIFIC_RETURN;
+}
+
+void openEdit_AirBreak(void)
+{
+    SAirBreakCfg *cfg = &settingsGetPointer()->airBreak;
+    char text[32];
+    uint8_t index;
+
+    set_globalState(StMOption_AirBreak);
+    resetMenuEdit(CLUT_MenuPageCvOption);
+
+    snprintf(text, 32, "\001%c%c", TXT_3BYTE, TXT3BYTE_AirBreaks);
+    write_topline(text);
+
+    snprintf(text, 32, "%c%c", TXT_3BYTE, TXT3BYTE_AirBreaks);
+    write_field_on_off(StMOption_AirBreak_Enable, AB_MENU_LABEL_X, 800, ME_Y_LINE1, &FontT48, text, cfg->enable);
+
+    for(index = 0; index < AB_FIELD_COUNT; index++)
+    {
+        snprintf(text, 32, "%c%c", TXT_3BYTE, airBreakField[index].textId);
+        write_label_var(AB_MENU_LABEL_X, AB_MENU_VALUE_X - 1, airBreakField[index].y, &FontT48, text);
+        write_field_2digit(airBreakField[index].editId, AB_MENU_VALUE_X, 800, airBreakField[index].y, &FontT48, airBreakField[index].format, *airBreakFieldValue(cfg, index), 0, 0, 0);
+    }
+    write_label_var(AB_MENU_UNIT_X, 800, ME_Y_LINE2, &FontT48, "\016\016 %\017");
+    write_label_var(AB_MENU_UNIT_X, 800, ME_Y_LINE3, &FontT48, "\016\016 min\017");
+    write_label_var(AB_MENU_UNIT_X, 800, ME_Y_LINE4, &FontT48, "\016\016 min\017");
+    write_label_var(AB_MENU_UNIT_PPO2_X, 800, ME_Y_LINE5, &FontT48, "\016\016 bar\017");
+
+    setEvent(StMOption_AirBreak_Enable, (uint32_t)OnAction_AirBreakEnable);
+    for(index = 0; index < AB_FIELD_COUNT; index++)
+    {
+        setEvent(airBreakField[index].editId, (uint32_t)OnAction_AirBreakValue);
+    }
+
+    tMenuEdit_select(StMOption_AirBreak_Enable);
 
     write_buttonTextline(TXT2BYTE_ButtonBack, TXT2BYTE_ButtonEnter, TXT2BYTE_ButtonNext);
 }

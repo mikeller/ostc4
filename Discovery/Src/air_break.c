@@ -75,6 +75,16 @@ uint8_t airBreak_cfgSanitize(SAirBreakCfg *cfg)
 	return corrections;
 }
 
+uint8_t airBreak_cfgStepValue(uint8_t value, uint8_t min, uint8_t max, bool up)
+{
+	(void)clampField(&value, min, max);
+	if(up)
+	{
+		return (value >= max) ? min : (uint8_t)(value + 1u);
+	}
+	return (value <= min) ? max : (uint8_t)(value - 1u);
+}
+
 /* Choice of the break candidate -------------------------------------------------*/
 
 int8_t airBreak_selectLow(const uint8_t ppO2_cbar[], const bool valid[], uint8_t n, uint8_t lowTarget_cbar, uint8_t ppO2Min_cbar)

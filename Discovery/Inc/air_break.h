@@ -73,6 +73,10 @@ void airBreak_cfgDefaults(SAirBreakCfg *cfg);
 /* Clamps every field to its range and repairs an invalid enable (to off).
  * Returns the number of corrected fields. */
 uint8_t airBreak_cfgSanitize(SAirBreakCfg *cfg);
+/* Next value of a field in the menu: one step up or down inside min..max, wrapping
+ * around at the ends. A value outside of the range is first brought into it, so the
+ * result is always inside min..max. */
+uint8_t airBreak_cfgStepValue(uint8_t value, uint8_t min, uint8_t max, bool up);
 
 /* Choice of the break candidate -------------------------------------------------*/
 

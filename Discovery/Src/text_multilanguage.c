@@ -2190,6 +2190,36 @@ static uint8_t text_FR_TargetRate[] = "";
 static uint8_t text_IT_TargetRate[] = "";
 static uint8_t text_ES_TargetRate[] = "";
 
+static uint8_t text_EN_AirBreaks[] = "Air breaks";
+static uint8_t text_DE_AirBreaks[] = "Air Breaks";
+static uint8_t text_FR_AirBreaks[] = "";
+static uint8_t text_IT_AirBreaks[] = "";
+static uint8_t text_ES_AirBreaks[] = "";
+
+static uint8_t text_EN_AirBreakCnsTrigger[] = "CNS trigger";
+static uint8_t text_DE_AirBreakCnsTrigger[] = "CNS-Schwelle";
+static uint8_t text_FR_AirBreakCnsTrigger[] = "";
+static uint8_t text_IT_AirBreakCnsTrigger[] = "";
+static uint8_t text_ES_AirBreakCnsTrigger[] = "";
+
+static uint8_t text_EN_AirBreakHighTime[] = "High ppO2 time";
+static uint8_t text_DE_AirBreakHighTime[] = "Zeit hohes ppO2";
+static uint8_t text_FR_AirBreakHighTime[] = "";
+static uint8_t text_IT_AirBreakHighTime[] = "";
+static uint8_t text_ES_AirBreakHighTime[] = "";
+
+static uint8_t text_EN_AirBreakBreakTime[] = "Break time";
+static uint8_t text_DE_AirBreakBreakTime[] = "Break-Dauer";
+static uint8_t text_FR_AirBreakBreakTime[] = "";
+static uint8_t text_IT_AirBreakBreakTime[] = "";
+static uint8_t text_ES_AirBreakBreakTime[] = "";
+
+static uint8_t text_EN_AirBreakBreakPpO2[] = "Break ppO2";
+static uint8_t text_DE_AirBreakBreakPpO2[] = "Break-ppO2";
+static uint8_t text_FR_AirBreakBreakPpO2[] = "";
+static uint8_t text_IT_AirBreakBreakPpO2[] = "";
+static uint8_t text_ES_AirBreakBreakPpO2[] = "";
+
 /* Lookup Table -------------------------------------------------------------*/
 
 const tText text_array[] =
@@ -2538,6 +2568,11 @@ const tText text_array2[] =
 	{(uint8_t)TXT3BYTE_Save,	{text_EN_Save, text_DE_Save, text_FR_Save, text_IT_Save, text_ES_Save}},
 	{(uint8_t)TXT3BYTE_AscentRate,	{text_EN_AscentRate, text_DE_AscentRate, text_FR_AscentRate, text_IT_AscentRate, text_ES_AscentRate}},
 	{(uint8_t)TXT3BYTE_TargetRate,	{text_EN_TargetRate, text_DE_TargetRate, text_FR_TargetRate, text_IT_TargetRate, text_ES_TargetRate}},
+	{(uint8_t)TXT3BYTE_AirBreaks,	{text_EN_AirBreaks, text_DE_AirBreaks, text_FR_AirBreaks, text_IT_AirBreaks, text_ES_AirBreaks}},
+	{(uint8_t)TXT3BYTE_AirBreakCnsTrigger,	{text_EN_AirBreakCnsTrigger, text_DE_AirBreakCnsTrigger, text_FR_AirBreakCnsTrigger, text_IT_AirBreakCnsTrigger, text_ES_AirBreakCnsTrigger}},
+	{(uint8_t)TXT3BYTE_AirBreakHighTime,	{text_EN_AirBreakHighTime, text_DE_AirBreakHighTime, text_FR_AirBreakHighTime, text_IT_AirBreakHighTime, text_ES_AirBreakHighTime}},
+	{(uint8_t)TXT3BYTE_AirBreakBreakTime,	{text_EN_AirBreakBreakTime, text_DE_AirBreakBreakTime, text_FR_AirBreakBreakTime, text_IT_AirBreakBreakTime, text_ES_AirBreakBreakTime}},
+	{(uint8_t)TXT3BYTE_AirBreakBreakPpO2,	{text_EN_AirBreakBreakPpO2, text_DE_AirBreakBreakPpO2, text_FR_AirBreakBreakPpO2, text_IT_AirBreakBreakPpO2, text_ES_AirBreakBreakPpO2}},
 
 
 };

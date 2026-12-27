@@ -193,6 +193,52 @@ static void testCfgSanitize(void)
 	CHECK(airBreak_cfgSanitize(&cfg) == 0, "second pass has nothing to do");
 }
 
+/* Stepping of the menu fields: every value reachable by the menu is inside the range */
+static void testStepValue(void)
+{
+	struct { uint8_t min, max; } ranges[] = {
+		{AIR_BREAK_CNS_TRIGGER_MIN, AIR_BREAK_CNS_TRIGGER_MAX},
+		{AIR_BREAK_HIGH_MIN_MIN, AIR_BREAK_HIGH_MIN_MAX},
+		{AIR_BREAK_LOW_MIN_MIN, AIR_BREAK_LOW_MIN_MAX},
+		{AIR_BREAK_LOW_TARGET_MIN, AIR_BREAK_LOW_TARGET_MAX},
+	};
+	unsigned i;
+
+	for(i = 0; i < sizeof(ranges) / sizeof(ranges[0]); i++)
+	{
+		uint8_t min = ranges[i].min;
+		uint8_t max = ranges[i].max;
+		unsigned v;
+		uint8_t walk;
+
+		/* single steps, and the wrap around at both ends */
+		CHECK(airBreak_cfgStepValue(min, min, max, true) == min + 1, "range %u: up from min", i);
+		CHECK(airBreak_cfgStepValue((uint8_t)(max - 1), min, max, true) == max, "range %u: up to max", i);
+		CHECK(airBreak_cfgStepValue(max, min, max, true) == min, "range %u: up from max wraps to min", i);
+		CHECK(airBreak_cfgStepValue(max, min, max, false) == max - 1, "range %u: down from max", i);
+		CHECK(airBreak_cfgStepValue((uint8_t)(min + 1), min, max, false) == min, "range %u: down to min", i);
+		CHECK(airBreak_cfgStepValue(min, min, max, false) == max, "range %u: down from min wraps to max", i);
+
+		/* from any byte value the result is inside the range, in both directions */
+		for(v = 0; v <= 255; v++)
+		{
+			uint8_t up = airBreak_cfgStepValue((uint8_t)v, min, max, true);
+			uint8_t down = airBreak_cfgStepValue((uint8_t)v, min, max, false);
+
+			CHECK((up >= min) && (up <= max), "range %u: %u up gives %u", i, v, up);
+			CHECK((down >= min) && (down <= max), "range %u: %u down gives %u", i, v, down);
+		}
+
+		/* going up visits every value of the range once and comes back to the start */
+		walk = min;
+		for(v = 0; v < (unsigned)(max - min + 1); v++)
+		{
+			walk = airBreak_cfgStepValue(walk, min, max, true);
+		}
+		CHECK(walk == min, "range %u: a full turn ends at min: %u", i, walk);
+	}
+}
+
 /* selectLow -------------------------------------------------------------------------*/
 
 static void testSelectLow(void)
@@ -794,6 +840,7 @@ int main(void)
 {
 	testCfgDefaults();
 	testCfgSanitize();
+	testStepValue();
 	testSelectLow();
 	testPpO2Helpers();
 	testBackTargetOc();
