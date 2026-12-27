@@ -84,6 +84,33 @@ uint8_t airBreak_cfgSanitize(SAirBreakCfg *cfg);
  * Returns the index or AIR_BREAK_NO_CANDIDATE. */
 int8_t airBreak_selectLow(const uint8_t ppO2_cbar[], const bool valid[], uint8_t n, uint8_t lowTarget_cbar, uint8_t ppO2Min_cbar);
 
+/* ppO2 at the current depth and the back-to-high target ----------------------------*/
+
+/* Upper limit of the low band: lowTarget + AIR_BREAK_LOW_BAND_CBAR [cbar]. A ppO2 above it counts as high. */
+uint8_t airBreak_lowLimit_cbar(const SAirBreakCfg *cfg);
+
+/* ppO2 of a gas breathed directly (open circuit or bailout): o2_percent * pDry_bar, with pDry_bar the ambient
+ * pressure less the water vapour pressure (the caller supplies it, it is the formula used to colour the gas in
+ * the dive screen). Rounded to the nearest cbar, limited to 255. */
+uint8_t airBreak_ocPpO2_cbar(uint8_t o2_percent, float pDry_bar);
+
+/* Effective ppO2 on a loop: the higher of the setpoint and the ppO2 of the diluent at depth, limited to the
+ * ambient pressure. The diluent ppO2 is computed like airBreak_ocPpO2_cbar(). */
+uint8_t airBreak_loopPpO2_cbar(uint8_t setpoint_cbar, uint8_t diluentO2_percent, float pAmb_bar, float pDry_bar);
+
+/* Gas to go back to after a break (open circuit or bailout). Index = gas id, arrays as for airBreak_selectLow().
+ * The remembered gas (the one used when the break started, AIR_BREAK_NO_CANDIDATE if none) is chosen if it is
+ * valid and its ppO2 at the current depth is above the low band and not above ppO2MaxDeco_cbar. Otherwise
+ * betterId (the gas the existing better gas logic recommends for this depth) is chosen if it is valid and above
+ * the low band. Returns the index or AIR_BREAK_NO_CANDIDATE if there is no gas to go back to. */
+int8_t airBreak_backTargetOc(int8_t rememberedId, int8_t betterId, const uint8_t ppO2_cbar[], const bool valid[], uint8_t n,
+		uint8_t ppO2MaxDeco_cbar, uint8_t lowLimit_cbar);
+
+/* Setpoint to go back to after a break (loop). The first one of the remembered setpoint (used when the break
+ * started), the deco setpoint and the high setpoint that is above the low band (lowLimit_cbar); 0 means "not
+ * available" for each of them and for the result. */
+uint8_t airBreak_backTargetCcr(uint8_t remembered_cbar, uint8_t deco_cbar, uint8_t high_cbar, uint8_t lowLimit_cbar);
+
 /* State machine -------------------------------------------------------------------*/
 
 typedef enum

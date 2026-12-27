@@ -41,6 +41,8 @@
 #include "tCCR.h"
 #include "tHome.h"
 #include "cavemode.h"
+#include "air_break.h"
+#include "tMenuEditGasOC.h"	/* for openEdit_DiveGasSelect_Subroutine() */
 
 
 #define DEBOUNCE_FALLBACK_TIME_MS	(5000u)		/* set warning after 5 seconds of pending error condition */
@@ -54,6 +56,18 @@ static uint8_t betterGasId = 0;
 static uint8_t betterBailoutGasId = 0;
 static uint8_t betterSetpointId = 1;
 static int8_t fallback = 0;
+
+/* Air break regime (see air_break.h). Hints only, no influence on the decompression calculation. */
+#define AIR_BREAK_CCR_CANDIDATES_MAX	(NUM_GASES)
+
+static SAirBreak airBreak;
+static const SDiveState *airBreakSource = NULL;			/* state which fed the regime */
+static bool airBreakSuppressHints = false;				/* mute the better gas / better setpoint hints */
+static uint8_t airBreakRemembered = 0;					/* gas id (OC) or setpoint [cbar] (loop) used on the high ppO2 */
+static bool airBreakRememberedLoop = false;				/* airBreakRemembered is a loop setpoint */
+static uint8_t airBreakHint = WARNING_AIR_BREAK_NONE;	/* published hint */
+static uint8_t airBreakGasId = 0;						/* published target: OC gas id, 0 if none */
+static uint8_t airBreakSetpoint_cbar = 0;				/* published target: loop setpoint, 0 if none */
 static uint16_t debounceFallbackTimeMS = 0;
 static uint8_t buzzerRequestActive = 0;
 
@@ -65,6 +79,7 @@ static int8_t check_CNS(SDiveState * pDiveState);
 static int8_t check_Deco(SDiveState * pDiveState);
 static int8_t check_AscentRate(SDiveState * pDiveState);
 static int8_t check_aGF(SDiveState * pDiveState);
+static int8_t check_AirBreak(SDiveState * pDiveState);
 static int8_t check_BetterGas(SDiveState * pDiveState);
 static int8_t check_BetterSetpoint(SDiveState * pDiveState);
 static int8_t check_Battery(SDiveState * pDiveState);
@@ -210,6 +225,7 @@ void check_warning2(SDiveState * pDiveState)
 /* Warnings checked after this line will not cause activation of the buzzer */
 	pDiveState->warnings.numWarnings += check_aGF(pDiveState);
 	pDiveState->warnings.numWarnings += check_CNS(pDiveState);
+	pDiveState->warnings.numWarnings += check_AirBreak(pDiveState);		/* before the better gas / setpoint hints: they are muted during a break */
 	pDiveState->warnings.numWarnings += check_BetterGas(pDiveState);
 	pDiveState->warnings.numWarnings += check_BetterSetpoint(pDiveState);
 	pDiveState->warnings.numWarnings += check_Battery(pDiveState);
@@ -254,6 +270,54 @@ uint8_t actualBetterBailoutGasId(void)
 uint8_t actualBetterSetpointId(void)
 {
 	return betterSetpointId;
+}
+
+
+uint8_t actualAirBreakHint(void)
+{
+	return airBreakHint;
+}
+
+
+uint8_t actualAirBreakGasId(void)
+{
+	return airBreakGasId;
+}
+
+
+uint8_t actualAirBreakSetpointCbar(void)
+{
+	return airBreakSetpoint_cbar;
+}
+
+
+bool airBreak_applySwitch(void)
+{
+	if(airBreakHint == WARNING_AIR_BREAK_NONE)
+	{
+		return false;
+	}
+
+	if(isLoopMode(stateUsed->diveSettings.diveMode))
+	{
+		/* In sensor mode the setpoint is regulated by the rebreather and actualGas.setPoint_cbar is overwritten with the
+		 * measured ppO2 every cycle: there is nothing to switch here, the diver changes the setpoint on the unit. */
+		if((airBreakSetpoint_cbar == 0) || (stateUsed->diveSettings.CCR_Mode == CCRMODE_Sensors))
+		{
+			return false;
+		}
+		/* same path as openEdit_DiveSelectBetterSetpoint(), so that the setpoint change event is written to the logbook */
+		setActualGas_DM(&stateUsedWrite->lifeData, stateUsed->lifeData.actualGas.GasIdInSettings, airBreakSetpoint_cbar);
+		return true;
+	}
+
+	if((airBreakGasId < 1) || (airBreakGasId > NUM_GASES))
+	{
+		return false;
+	}
+	/* same path as the gas menu in the dive, so that the gas change event is written to the logbook */
+	openEdit_DiveGasSelect_Subroutine(airBreakGasId, 0);
+	return true;
 }
 
 
@@ -405,6 +469,249 @@ static uint8_t getBetterGasId(bool getDiluent, uint8_t startingGasId, SDiveState
 }
 
 
+/* Air break regime. The module air_break.c holds the logic, this part feeds it with the data of the dive in progress and
+ * publishes the hint. It has no influence on the decompression calculation or the TTS. */
+static bool airBreakMutesHints(const SDiveState *diveState)
+{
+	/* the better gas / setpoint hints of a state which does not feed the regime (the planner) are never muted */
+	return airBreakSuppressHints && (diveState == stateUsed);
+}
+
+
+static void airBreakClear(void)
+{
+	airBreak_reset(&airBreak);
+	airBreakSuppressHints = false;
+	airBreakRemembered = 0;
+	airBreakRememberedLoop = false;
+	airBreakHint = WARNING_AIR_BREAK_NONE;
+	airBreakGasId = 0;
+	airBreakSetpoint_cbar = 0;
+}
+
+
+/* Add a configured setpoint as break candidate (loop). Returns the new number of candidates. */
+static uint8_t airBreakAddSetpoint(uint8_t n, uint8_t setpoint_cbar, uint8_t setpoints_cbar[], uint8_t ppO2_cbar[], bool valid[],
+		uint8_t diluentO2_percent, float pAmb_bar, float pDry_bar)
+{
+	if((setpoint_cbar == 0) || (n >= AIR_BREAK_CCR_CANDIDATES_MAX))
+	{
+		return n;
+	}
+	setpoints_cbar[n] = setpoint_cbar;
+	ppO2_cbar[n] = airBreak_loopPpO2_cbar(setpoint_cbar, diluentO2_percent, pAmb_bar, pDry_bar);
+	valid[n] = true;
+	return n + 1;
+}
+
+
+static int8_t check_AirBreak(SDiveState *diveState)
+{
+	SSettings *settings = settingsGetPointer();
+	const SAirBreakCfg *cfg = &settings->airBreak;
+	const SLifeData *life = &diveState->lifeData;
+	const uint8_t diveMode = diveState->diveSettings.diveMode;
+	uint8_t stopDepthM = 0;
+	uint16_t stopTimeS = 0;
+	uint8_t ppO2[AIR_BREAK_CCR_CANDIDATES_MAX + 1] = { 0 };		/* OC: index = gas id (0 unused), loop: index = candidate */
+	bool valid[AIR_BREAK_CCR_CANDIDATES_MAX + 1] = { false };
+	uint8_t setpoints[AIR_BREAK_CCR_CANDIDATES_MAX + 1] = { 0 };	/* loop: setpoint of the candidate [cbar] */
+	uint8_t n;
+	uint8_t i;
+	uint8_t currentPpO2;
+	uint8_t lowLimit;
+	uint8_t o2Now;
+	uint8_t setpointNow = life->actualGas.setPoint_cbar;
+	int8_t lowIdx;
+	bool loop;
+	bool sensorMode;
+	float pAmb = life->pressure_ambient_bar;
+	float pDry = pAmb - WATER_VAPOUR_PRESSURE;
+	SAirBreakInput in;
+
+	diveState->warnings.airBreak = WARNING_AIR_BREAK_NONE;
+
+	/* Only the dive in progress feeds the regime: the real dive or the interactive dive simulator, whichever is the state in use.
+	 * The deco planner (simulation_decoplaner()) calls check_warning2() with &stateSim as well, but while stateUsed is still
+	 * &stateReal at the surface, so comparing with &stateSim would not tell them apart; identity with the state in use does. The
+	 * planner therefore neither changes the regime nor gets any hint, and its results are not affected. */
+	if(diveState != stateUsed)
+	{
+		return 0;
+	}
+
+	/* PSCR, gauge and apnea have no air break; bailout from a loop runs with diveMode set to OC */
+	if((diveState->mode != MODE_DIVE) || ((diveMode != DIVEMODE_OC) && (diveMode != DIVEMODE_CCR)) || !cfg->enable)
+	{
+		airBreakClear();
+		airBreakSource = NULL;
+		return 0;
+	}
+
+	if(airBreakSource != diveState)			/* start of the dive or switch between real dive and simulator */
+	{
+		airBreakClear();
+		airBreakSource = diveState;
+	}
+
+	loop = (isLoopMode(diveMode) != 0);
+	sensorMode = loop && (diveState->diveSettings.CCR_Mode == CCRMODE_Sensors);
+	lowLimit = airBreak_lowLimit_cbar(cfg);
+	o2Now = (uint8_t)(100 - life->actualGas.nitrogen_percentage - life->actualGas.helium_percentage);
+
+	/* a decompression stop is pending: same source as check_BetterSetpoint() */
+	tHome_findNextStop(getDecoInfo()->output_stop_length_seconds, &stopDepthM, &stopTimeS);
+
+	if(loop)
+	{
+		/* Commanded setpoint, raised to the diluent ppO2 at depth. In sensor mode actualGas.setPoint_cbar is the measured
+		 * ppO2 (see updateSetpointStateUsed()); it is not known if the sensors fail, which counts as high. */
+		if(sensorMode && (diveState->warnings.fallback || (setpointNow == 0)))
+		{
+			currentPpO2 = UINT8_MAX;
+		}
+		else
+		{
+			currentPpO2 = airBreak_loopPpO2_cbar(setpointNow, o2Now, pAmb, pDry);
+		}
+
+		n = 0;
+		if(settings->autoSetpoint)
+		{
+			uint8_t ids[3];
+			ids[0] = getSetpointLowId();
+			ids[1] = getSetpointHighId();
+			ids[2] = getSetpointDecoId();				/* only if active */
+			for(i = 0; i < 3; i++)
+			{
+				if(ids[i])
+				{
+					n = airBreakAddSetpoint(n, diveState->diveSettings.setpoint[ids[i]].setpoint_cbar, setpoints, ppO2, valid, o2Now, pAmb, pDry);
+				}
+			}
+		}
+		else
+		{
+			for(i = 1; i <= NUM_GASES; i++)
+			{
+				n = airBreakAddSetpoint(n, diveState->diveSettings.setpoint[i].setpoint_cbar, setpoints, ppO2, valid, o2Now, pAmb, pDry);
+			}
+		}
+		lowIdx = airBreak_selectLow(ppO2, valid, n, cfg->lowTarget_cbar, settings->ppO2_min);
+	}
+	else
+	{
+		currentPpO2 = airBreak_ocPpO2_cbar(o2Now, pDry);
+
+		/* every active gas is carried: bottom and travel gases as well as deco gases */
+		for(i = 1; i <= NUM_GASES; i++)
+		{
+			const SGasLine *gas = &diveState->diveSettings.gas[i];
+
+			valid[i] = (gas->note.ub.active != 0);
+#ifdef ENABLE_UNUSED_GAS_HIDING
+			if(gas->note.ub.off)					/* the gas menu does not select these */
+			{
+				valid[i] = false;
+			}
+#endif
+			ppO2[i] = airBreak_ocPpO2_cbar(gas->oxygen_percentage, pDry);
+		}
+		lowIdx = airBreak_selectLow(ppO2, valid, NUM_GASES + 1, cfg->lowTarget_cbar, settings->ppO2_min);
+	}
+
+	/* remember what the diver uses on the high ppO2 to point back to it after the break */
+	if(currentPpO2 > lowLimit)
+	{
+		airBreakRememberedLoop = loop;
+		if(loop)
+		{
+			airBreakRemembered = sensorMode ? 0 : setpointNow;
+		}
+		else
+		{
+			airBreakRemembered = ((life->actualGas.GasIdInSettings >= 1) && (life->actualGas.GasIdInSettings <= NUM_GASES)) ? life->actualGas.GasIdInSettings : 0;
+		}
+	}
+
+	in.now_s = (life->dive_time_seconds > 0) ? (uint32_t)life->dive_time_seconds : 0u;
+	in.inDive = true;
+	in.decoObligation = (stopDepthM != 0);
+	in.cns_pct = life->cns;
+	in.currentPpO2_cbar = currentPpO2;
+	in.lowAvailable = (lowIdx != AIR_BREAK_NO_CANDIDATE);
+	airBreak_update(&airBreak, cfg, &in);
+
+	airBreakSuppressHints = airBreak_suppressHighHints(&airBreak);
+	airBreakHint = WARNING_AIR_BREAK_NONE;
+	airBreakGasId = 0;
+	airBreakSetpoint_cbar = 0;
+
+	if(airBreak_hint(&airBreak) == AIR_BREAK_HINT_BREAK)
+	{
+		if(loop)
+		{
+			airBreakSetpoint_cbar = setpoints[lowIdx];
+			if(airBreakSetpoint_cbar != setpointNow)
+			{
+				airBreakHint = WARNING_AIR_BREAK_BREAK;
+			}
+		}
+		else
+		{
+			airBreakGasId = (uint8_t)lowIdx;
+			if(airBreakGasId != life->actualGas.GasIdInSettings)
+			{
+				airBreakHint = WARNING_AIR_BREAK_BREAK;
+			}
+		}
+	}
+	else if(airBreak_hint(&airBreak) == AIR_BREAK_HINT_BACK)
+	{
+		if(loop)
+		{
+			uint8_t decoId = settings->autoSetpoint ? getSetpointDecoId() : 0;
+			uint8_t highId = getSetpointHighId();
+			uint8_t decoCbar = decoId ? diveState->diveSettings.setpoint[decoId].setpoint_cbar : 0;
+			uint8_t highCbar = highId ? diveState->diveSettings.setpoint[highId].setpoint_cbar : 0;
+			uint8_t target;
+
+			if(highCbar == 0)		/* no switch depths in manual mode: use the highest setpoint configured */
+			{
+				for(i = 1; i <= NUM_GASES; i++)
+				{
+					if(diveState->diveSettings.setpoint[i].setpoint_cbar > highCbar)
+					{
+						highCbar = diveState->diveSettings.setpoint[i].setpoint_cbar;
+					}
+				}
+			}
+			target = airBreak_backTargetCcr((airBreakRememberedLoop ? airBreakRemembered : 0), decoCbar, highCbar, lowLimit);
+			if(target && (target != setpointNow))
+			{
+				airBreakSetpoint_cbar = target;
+				airBreakHint = WARNING_AIR_BREAK_BACK;
+			}
+		}
+		else
+		{
+			int8_t remembered = (!airBreakRememberedLoop && airBreakRemembered) ? (int8_t)airBreakRemembered : AIR_BREAK_NO_CANDIDATE;
+			int8_t better = (int8_t)getBetterGasId(false, life->actualGas.GasIdInSettings, diveState);
+			int8_t target = airBreak_backTargetOc(remembered, better, ppO2, valid, NUM_GASES + 1, settings->ppO2_max_deco, lowLimit);
+
+			if((target != AIR_BREAK_NO_CANDIDATE) && ((uint8_t)target != life->actualGas.GasIdInSettings))
+			{
+				airBreakGasId = (uint8_t)target;
+				airBreakHint = WARNING_AIR_BREAK_BACK;
+			}
+		}
+	}
+
+	diveState->warnings.airBreak = (int8_t)airBreakHint;
+	return (airBreakHint != WARNING_AIR_BREAK_NONE) ? 1 : 0;
+}
+
+
 static int8_t check_BetterGas(SDiveState *diveState)
 {
     diveState->warnings.betterGas = 0;
@@ -425,7 +732,8 @@ static int8_t check_BetterGas(SDiveState *diveState)
         betterGasId = getBetterGasId(false, lifeData.actualGas.GasIdInSettings, diveState);
     }
 
-    if (betterGasId != lifeData.actualGas.GasIdInSettings && !check_helper_same_oxygen_and_helium_content(&diveSettings.gas[betterGasId], &diveSettings.gas[lifeData.actualGas.GasIdInSettings])) {
+    if (betterGasId != lifeData.actualGas.GasIdInSettings && !check_helper_same_oxygen_and_helium_content(&diveSettings.gas[betterGasId], &diveSettings.gas[lifeData.actualGas.GasIdInSettings])
+    		&& !airBreakMutesHints(diveState)) {
         diveState->warnings.betterGas = 1;
     }
 
@@ -571,7 +879,11 @@ static int8_t check_BetterSetpoint(SDiveState *diveState)
 
         if (betterSetpointIdLocal) {
             betterSetpointId = betterSetpointIdLocal;
-            if (diveState->diveSettings.diveMode == DIVEMODE_CCR && diveState->diveSettings.setpoint[betterSetpointIdLocal].setpoint_cbar != diveState->lifeData.actualGas.setPoint_cbar) {
+            /* During an air break the hint is muted. As base.c applies the auto setpoint only while this hint is set, this also stops
+             * the automatic switch to the high setpoint. The hint is raised once per depth crossing: one that is consumed during a break
+             * is not repeated, the back-to-high hint of the air break covers the return. */
+            if (diveState->diveSettings.diveMode == DIVEMODE_CCR && diveState->diveSettings.setpoint[betterSetpointIdLocal].setpoint_cbar != diveState->lifeData.actualGas.setPoint_cbar
+            		&& !airBreakMutesHints(diveState)) {
                 diveState->warnings.betterSetpoint = 1;
             }
         }

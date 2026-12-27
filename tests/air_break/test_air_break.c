@@ -724,11 +724,80 @@ static void testConfigChangeInRegime(void)
 	CHECK(r.ab.state == AB_ON_BREAK, "a changed target moves the band: %u", r.ab.state);
 }
 
+static void testPpO2Helpers(void)
+{
+	const float vapour = 0.0493f;
+	SAirBreakCfg cfg;
+
+	airBreak_cfgDefaults(&cfg);
+	CHECK(airBreak_lowLimit_cbar(&cfg) == 70, "low limit of the default: %u", airBreak_lowLimit_cbar(&cfg));
+	cfg.lowTarget_cbar = AIR_BREAK_LOW_TARGET_MAX;
+	CHECK(airBreak_lowLimit_cbar(&cfg) == 90, "low limit at the maximum target: %u", airBreak_lowLimit_cbar(&cfg));
+
+	/* open circuit: o2% * (pAmb - vapour), air at 6 m (1.6 bar) and O2 at 6 m */
+	CHECK(airBreak_ocPpO2_cbar(21, 1.6f - vapour) == 33, "air at 6 m: %u", airBreak_ocPpO2_cbar(21, 1.6f - vapour));
+	CHECK(airBreak_ocPpO2_cbar(100, 1.6f - vapour) == 155, "O2 at 6 m: %u", airBreak_ocPpO2_cbar(100, 1.6f - vapour));
+	CHECK(airBreak_ocPpO2_cbar(50, 2.0f - vapour) == 98, "EAN50 at 10 m: %u", airBreak_ocPpO2_cbar(50, 2.0f - vapour));
+	CHECK(airBreak_ocPpO2_cbar(0, 1.6f - vapour) == 0, "no oxygen");
+	CHECK(airBreak_ocPpO2_cbar(100, -1.0f) == 0, "a negative pressure gives 0");
+	CHECK(airBreak_ocPpO2_cbar(100, 20.0f) == 255, "limited to 255: %u", airBreak_ocPpO2_cbar(100, 20.0f));
+
+	/* loop: the setpoint, or the diluent if that is higher, limited to ambient */
+	CHECK(airBreak_loopPpO2_cbar(50, 21, 4.0f, 4.0f - vapour) == 83, "air diluent at 30 m is above a 0.5 setpoint: %u", airBreak_loopPpO2_cbar(50, 21, 4.0f, 4.0f - vapour));
+	CHECK(airBreak_loopPpO2_cbar(130, 21, 4.0f, 4.0f - vapour) == 130, "setpoint above the diluent");
+	CHECK(airBreak_loopPpO2_cbar(50, 10, 4.0f, 4.0f - vapour) == 50, "hypoxic diluent at depth below the setpoint");
+	CHECK(airBreak_loopPpO2_cbar(130, 21, 1.1f, 1.1f - vapour) == 110, "limited to ambient: %u", airBreak_loopPpO2_cbar(130, 21, 1.1f, 1.1f - vapour));
+	CHECK(airBreak_loopPpO2_cbar(0, 21, 1.0f, 1.0f - vapour) == 20, "no setpoint: diluent only: %u", airBreak_loopPpO2_cbar(0, 21, 1.0f, 1.0f - vapour));
+}
+
+static void testBackTargetOc(void)
+{
+	/* gas ids 1..5, index 0 unused. air (1), EAN50 (2), O2 (3) at 6 m */
+	const uint8_t ppO2[6] = {0, 33, 78, 155, 0, 0};
+	const bool valid[6] = {false, true, true, true, false, false};
+
+	/* remembered gas, within the deco limit: it wins over the better gas */
+	CHECK(airBreak_backTargetOc(2, 3, ppO2, valid, 6, 160, 70) == 2, "remembered gas wins");
+	/* remembered gas above the deco limit: the better gas */
+	CHECK(airBreak_backTargetOc(3, 2, ppO2, valid, 6, 150, 70) == 2, "remembered gas above the deco limit");
+	/* remembered gas at the deco limit is allowed */
+	CHECK(airBreak_backTargetOc(3, 2, ppO2, valid, 6, 155, 70) == 3, "remembered gas at the limit");
+	/* remembered gas inactive */
+	CHECK(airBreak_backTargetOc(4, 3, ppO2, valid, 6, 160, 70) == 3, "remembered gas not valid: better gas");
+	/* remembered gas has become a low gas at this depth */
+	CHECK(airBreak_backTargetOc(1, 3, ppO2, valid, 6, 160, 70) == 3, "remembered gas is low now");
+	/* none remembered */
+	CHECK(airBreak_backTargetOc(AIR_BREAK_NO_CANDIDATE, 3, ppO2, valid, 6, 160, 70) == 3, "none remembered");
+	/* the better gas is itself low: nothing to go back to */
+	CHECK(airBreak_backTargetOc(AIR_BREAK_NO_CANDIDATE, 1, ppO2, valid, 6, 160, 70) == AIR_BREAK_NO_CANDIDATE, "better gas is low");
+	/* the better gas is the extra gas / invalid */
+	CHECK(airBreak_backTargetOc(AIR_BREAK_NO_CANDIDATE, 0, ppO2, valid, 6, 160, 70) == AIR_BREAK_NO_CANDIDATE, "better gas invalid");
+	/* out of range ids are rejected */
+	CHECK(airBreak_backTargetOc(6, 7, ppO2, valid, 6, 160, 70) == AIR_BREAK_NO_CANDIDATE, "ids out of range");
+	CHECK(airBreak_backTargetOc(-2, -2, ppO2, valid, 6, 160, 70) == AIR_BREAK_NO_CANDIDATE, "negative ids");
+}
+
+static void testBackTargetCcr(void)
+{
+	/* low limit 70 cbar */
+	CHECK(airBreak_backTargetCcr(130, 100, 160, 70) == 130, "remembered setpoint wins");
+	CHECK(airBreak_backTargetCcr(50, 100, 130, 70) == 100, "remembered is in the low band: deco setpoint");
+	CHECK(airBreak_backTargetCcr(0, 100, 130, 70) == 100, "none remembered: deco setpoint");
+	CHECK(airBreak_backTargetCcr(0, 0, 130, 70) == 130, "no deco setpoint: high setpoint");
+	CHECK(airBreak_backTargetCcr(0, 60, 130, 70) == 130, "a deco setpoint in the low band is skipped");
+	CHECK(airBreak_backTargetCcr(70, 0, 70, 70) == 0, "nothing above the band");
+	CHECK(airBreak_backTargetCcr(0, 0, 0, 70) == 0, "nothing available");
+	CHECK(airBreak_backTargetCcr(71, 0, 0, 70) == 71, "just above the band");
+}
+
 int main(void)
 {
 	testCfgDefaults();
 	testCfgSanitize();
 	testSelectLow();
+	testPpO2Helpers();
+	testBackTargetOc();
+	testBackTargetCcr();
 	testReset();
 	testTrigger();
 	testFullCycle();

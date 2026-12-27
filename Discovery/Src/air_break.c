@@ -106,6 +106,83 @@ int8_t airBreak_selectLow(const uint8_t ppO2_cbar[], const bool valid[], uint8_t
 	return best;
 }
 
+/* ppO2 at the current depth and the back-to-high target ----------------------------*/
+
+uint8_t airBreak_lowLimit_cbar(const SAirBreakCfg *cfg)
+{
+	return (uint8_t)((uint16_t)cfg->lowTarget_cbar + (uint16_t)AIR_BREAK_LOW_BAND_CBAR);
+}
+
+static uint8_t roundToCbar(float value_cbar)
+{
+	if(!(value_cbar > 0.0f))						/* also catches NaN */
+	{
+		return 0;
+	}
+	if(value_cbar >= 254.5f)
+	{
+		return 255;
+	}
+	return (uint8_t)(value_cbar + 0.5f);
+}
+
+uint8_t airBreak_ocPpO2_cbar(uint8_t o2_percent, float pDry_bar)
+{
+	return roundToCbar((float)o2_percent * pDry_bar);
+}
+
+uint8_t airBreak_loopPpO2_cbar(uint8_t setpoint_cbar, uint8_t diluentO2_percent, float pAmb_bar, float pDry_bar)
+{
+	uint8_t ppO2 = airBreak_ocPpO2_cbar(diluentO2_percent, pDry_bar);
+	uint8_t ambient = roundToCbar(pAmb_bar * 100.0f);
+
+	if(setpoint_cbar > ppO2)
+	{
+		ppO2 = setpoint_cbar;
+	}
+	if(ppO2 > ambient)
+	{
+		ppO2 = ambient;
+	}
+	return ppO2;
+}
+
+static bool isHighValid(int8_t id, const uint8_t ppO2_cbar[], const bool valid[], uint8_t n, uint8_t lowLimit_cbar)
+{
+	return (id >= 0) && ((uint8_t)id < n) && valid[id] && (ppO2_cbar[id] > lowLimit_cbar);
+}
+
+int8_t airBreak_backTargetOc(int8_t rememberedId, int8_t betterId, const uint8_t ppO2_cbar[], const bool valid[], uint8_t n,
+		uint8_t ppO2MaxDeco_cbar, uint8_t lowLimit_cbar)
+{
+	if(isHighValid(rememberedId, ppO2_cbar, valid, n, lowLimit_cbar) && (ppO2_cbar[rememberedId] <= ppO2MaxDeco_cbar))
+	{
+		return rememberedId;
+	}
+	if(isHighValid(betterId, ppO2_cbar, valid, n, lowLimit_cbar))
+	{
+		return betterId;
+	}
+	return AIR_BREAK_NO_CANDIDATE;
+}
+
+uint8_t airBreak_backTargetCcr(uint8_t remembered_cbar, uint8_t deco_cbar, uint8_t high_cbar, uint8_t lowLimit_cbar)
+{
+	if(remembered_cbar > lowLimit_cbar)
+	{
+		return remembered_cbar;
+	}
+	if(deco_cbar > lowLimit_cbar)
+	{
+		return deco_cbar;
+	}
+	if(high_cbar > lowLimit_cbar)
+	{
+		return high_cbar;
+	}
+	return 0;
+}
+
 /* State machine -------------------------------------------------------------------*/
 
 void airBreak_reset(SAirBreak *ab)

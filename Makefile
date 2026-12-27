@@ -110,6 +110,7 @@ test:
 	$(MAKE) -C tests/menu_lines
 	$(MAKE) -C tests/ascent_guide
 	$(MAKE) -C tests/air_break
+	$(MAKE) -C tests/air_break_dive
 
 include arm_build_tools.mk
 

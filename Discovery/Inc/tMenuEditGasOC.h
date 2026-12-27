@@ -39,6 +39,7 @@
 void openEdit_GasOC(uint8_t line);
 void openEdit_GasCC(uint8_t line);
 void openEdit_DiveSelectBetterGas(bool doBailout);
+void openEdit_DiveGasSelect_Subroutine(uint8_t line, uint8_t ccr);
 void tMEGas_check_switch_to_bailout(void);
 
 #endif /* TMENU_EDIT_GAS_OC_H */
