@@ -111,6 +111,7 @@ test:
 	$(MAKE) -C tests/ascent_guide
 	$(MAKE) -C tests/air_break
 	$(MAKE) -C tests/air_break_dive
+	$(MAKE) -C tests/air_break_ui
 
 include arm_build_tools.mk
 

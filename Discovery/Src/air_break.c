@@ -359,3 +359,66 @@ uint32_t airBreak_remainingHigh_s(const SAirBreak *ab, const SAirBreakCfg *cfg)
 	}
 	return 0;
 }
+
+airBreakLabel_t airBreak_labelKind(airBreakHint_t hint, bool onBreak)
+{
+	if(hint == AIR_BREAK_HINT_BREAK)
+	{
+		return AB_LABEL_BREAK;
+	}
+	if(hint == AIR_BREAK_HINT_BACK)
+	{
+		return AB_LABEL_END;
+	}
+	return onBreak ? AB_LABEL_RUN : AB_LABEL_NONE;
+}
+
+bool airBreak_labelBlinks(airBreakLabel_t kind)
+{
+	return (kind == AB_LABEL_BREAK) || (kind == AB_LABEL_END);
+}
+
+airBreakField_t airBreak_fieldContent(bool cnsHigh, bool cnsPhase, airBreakLabel_t kind)
+{
+	if(cnsHigh && cnsPhase)
+	{
+		return AB_FIELD_CNS_HIGH;
+	}
+	return (kind != AB_LABEL_NONE) ? AB_FIELD_AIR_BREAK : AB_FIELD_ALGORITHM;
+}
+
+uint8_t airBreak_formatMinSec(char *out, uint8_t size, uint32_t seconds)
+{
+	uint32_t minutes;
+	uint8_t n = 0;
+	char tmp[8];
+	uint8_t t = 0;
+
+	if(size == 0)
+	{
+		return 0;
+	}
+	if(seconds > (99u * 60u + 59u))
+	{
+		seconds = 99u * 60u + 59u;
+	}
+	minutes = seconds / 60u;
+	seconds %= 60u;
+
+	if(minutes >= 10u)
+	{
+		tmp[t++] = (char)('0' + (minutes / 10u));
+	}
+	tmp[t++] = (char)('0' + (minutes % 10u));
+	tmp[t++] = ':';
+	tmp[t++] = (char)('0' + (seconds / 10u));
+	tmp[t++] = (char)('0' + (seconds % 10u));
+
+	while((n < t) && (n < (uint8_t)(size - 1)))
+	{
+		out[n] = tmp[n];
+		n++;
+	}
+	out[n] = 0;
+	return n;
+}

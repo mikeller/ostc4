@@ -291,7 +291,7 @@ uint8_t actualAirBreakSetpointCbar(void)
 }
 
 
-bool airBreak_applySwitch(void)
+bool airBreak_canSwitch(void)
 {
 	if(airBreakHint == WARNING_AIR_BREAK_NONE)
 	{
@@ -302,21 +302,43 @@ bool airBreak_applySwitch(void)
 	{
 		/* In sensor mode the setpoint is regulated by the rebreather and actualGas.setPoint_cbar is overwritten with the
 		 * measured ppO2 every cycle: there is nothing to switch here, the diver changes the setpoint on the unit. */
-		if((airBreakSetpoint_cbar == 0) || (stateUsed->diveSettings.CCR_Mode == CCRMODE_Sensors))
-		{
-			return false;
-		}
+		return (airBreakSetpoint_cbar != 0) && (stateUsed->diveSettings.CCR_Mode != CCRMODE_Sensors);
+	}
+
+	return (airBreakGasId >= 1) && (airBreakGasId <= NUM_GASES);
+}
+
+
+bool airBreak_applySwitch(void)
+{
+	if(!airBreak_canSwitch())
+	{
+		return false;
+	}
+
+	if(isLoopMode(stateUsed->diveSettings.diveMode))
+	{
 		/* same path as openEdit_DiveSelectBetterSetpoint(), so that the setpoint change event is written to the logbook */
 		setActualGas_DM(&stateUsedWrite->lifeData, stateUsed->lifeData.actualGas.GasIdInSettings, airBreakSetpoint_cbar);
 		return true;
 	}
 
-	if((airBreakGasId < 1) || (airBreakGasId > NUM_GASES))
+	/* same path as the gas menu in the dive, so that the gas change event is written to the logbook */
+	openEdit_DiveGasSelect_Subroutine(airBreakGasId, 0);
+	return true;
+}
+
+
+bool actualAirBreakOnBreak(uint32_t *remaining_s)
+{
+	if(airBreak.state != AB_ON_BREAK)
 	{
 		return false;
 	}
-	/* same path as the gas menu in the dive, so that the gas change event is written to the logbook */
-	openEdit_DiveGasSelect_Subroutine(airBreakGasId, 0);
+	if(remaining_s != NULL)
+	{
+		*remaining_s = airBreak_remainingLow_s(&airBreak, &settingsGetPointer()->airBreak);
+	}
 	return true;
 }
 

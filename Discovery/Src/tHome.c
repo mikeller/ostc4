@@ -36,6 +36,7 @@
 #include "t5_gauge.h"
 #include "t6_apnea.h"
 #include "t7.h"
+#include "check_warning.h" // for airBreak_canSwitch(), airBreak_applySwitch()
 #include "tDebug.h"
 #include "timer.h" // for timer_Stopwatch_Restart
 #include "tMenu.h"
@@ -251,7 +252,12 @@ void tHomeDiveMenuControl(uint8_t sendAction)
             			break;
             		case CVIEW_T3_StopWatch: set_globalState(StDRAVG);
             			break;
-            		case CVIEW_T3_GasList: if(stateUsed->warnings.betterGas)
+            		case CVIEW_T3_GasList: /* the air break comes first; it is not offered if the switch cannot be made here (eCCR in sensor mode) */
+            								if(stateUsed->warnings.airBreak && airBreak_canSwitch())
+            								{
+            									set_globalState(StDMAIRBRK);
+            								}
+            								else if(stateUsed->warnings.betterGas)
             								{
                         						set_globalState(StDMGAS);
             								}
@@ -283,8 +289,25 @@ void tHomeDiveMenuControl(uint8_t sendAction)
             	break;
             }
 
+            /* the air break comes first; it is not offered if the switch cannot be made here (eCCR in sensor mode) */
+            if(stateUsed->warnings.airBreak && airBreak_canSwitch())
+                set_globalState(StDMAIRBRK);
+            else
             if(stateUsed->warnings.betterGas)
                 set_globalState(StDMGAS);
+            else
+            if(stateUsed->warnings.betterSetpoint)
+                set_globalState(StDMSPT);
+            else
+                set_globalState(StDMENU);
+            break;
+
+        case StDMAIRBRK:
+            if(stateUsed->warnings.betterGas)
+                set_globalState(StDMGAS);
+            else
+            if(settingsGetPointer()->design == 3)
+                set_globalState(StD);
             else
             if(stateUsed->warnings.betterSetpoint)
                 set_globalState(StDMSPT);
@@ -493,6 +516,10 @@ void tHomeDiveMenuControl(uint8_t sendAction)
 
         switch(get_globalState())
         {
+        case StDMAIRBRK:
+            airBreak_applySwitch();		/* does nothing if the hint has gone in the meantime */
+            set_globalState(StD);
+            break;
         case StDMGAS:
             openEdit_DiveSelectBetterGas(false);
             set_globalState(StD);
@@ -790,6 +817,30 @@ uint8_t tHome_gas_writer(uint8_t oxygen_percentage, uint8_t helium_percentage, c
     else
         return (uint8_t) snprintf(text,10,"%02i/%02i",oxygen_percentage,helium_percentage);
 }
+
+/* Prompt of StDMAIRBRK, shared by the t3 and t7 dive screens: " Brk 21/35? ", " End Oxy? ", " Brk SP0.50? ".
+ * Returns the length. */
+uint8_t tHome_airBreakPrompt(char *text, uint8_t size)
+{
+    const uint8_t prefix = (actualAirBreakHint() == WARNING_AIR_BREAK_BACK) ? TXT3BYTE_AirBreakEndShort : TXT3BYTE_AirBreakShort;
+    uint8_t n = (uint8_t)snprintf(text, size, "\a\001 %c%c ", TXT_3BYTE, prefix);
+
+    if(isLoopMode(stateUsed->diveSettings.diveMode))
+    {
+        n += (uint8_t)snprintf(&text[n], size - n, "%c%c%01.2f", TXT_2BYTE, TXT2BYTE_SetpointShort, (float)actualAirBreakSetpointCbar() / 100.0f);
+    }
+    else
+    {
+        const SGasLine *gas = &stateUsed->diveSettings.gas[actualAirBreakGasId()];		/* 0 is a valid index of gas[] */
+
+        n += tHome_gas_writer(gas->oxygen_percentage, gas->helium_percentage, &text[n]);
+    }
+    text[n++] = '?';
+    text[n++] = ' ';
+    text[n] = 0;
+    return n;
+}
+
 
 uint8_t tHome_show_lost_connection_count(GFX_DrawCfgScreen *ScreenToWriteOn)
 {

@@ -155,6 +155,7 @@ void tHomeDiveMenuControl(uint8_t sendAction);
 void tHome_tick(void);
 
 uint8_t tHome_gas_writer(uint8_t oxygen_percentage, uint8_t helium_percentage, char *text);
+uint8_t tHome_airBreakPrompt(char *text, uint8_t size);
 uint32_t tHome_DateCode(RTC_DateTypeDef *dateInput);
 
 void tHome_init_compass(void);

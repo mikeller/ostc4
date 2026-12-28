@@ -47,6 +47,8 @@
 #include "gfx_engine.h"
 #include "tempstick.h"
 #include "cavemode.h"
+#include "air_break.h"
+#include "check_warning.h"
 #include "compass_rose.h"
 
 
@@ -864,6 +866,15 @@ float t3_basics_lines_depth_and_divetime(GFX_DrawCfgScreen *tXscreen, GFX_DrawCf
 							GFX_write_string_color(&FontT42,tXr1,text,1,CLUT_WarningYellow);
     			break;
 #endif
+    		case StDMAIRBRK:
+    						if(stateUsed->warnings.airBreak)
+    						{
+    							tHome_airBreakPrompt(text, TEXTSIZE);
+    							GFX_write_string_color(&FontT42,tXr1,text,1,CLUT_WarningYellow);
+    							break;
+    						}
+    						/* the hint has gone in the meantime: show divetime */
+    						/* fall through */
     		default:		/* show divetime */
 
 							Divetime.Total = stateUsed->lifeData.dive_time_seconds_without_surface_time;
@@ -1087,6 +1098,10 @@ void t3_basics_refresh_customview(float depth, uint8_t tX_selection_customview, 
     uint8_t oxygen, helium;
     uint8_t lineNumber;
     uint8_t gasPosIdx;
+    airBreakLabel_t airBreakLabel = AB_LABEL_NONE;
+    uint32_t airBreakRemaining_s = 0;
+    bool airBreakBlinkNow = false;
+    const bool airBreakGasHint = (stateUsed->warnings.airBreak != WARNING_AIR_BREAK_NONE) && !isLoopMode(stateUsed->diveSettings.diveMode);
 
     /* compass position */
     point_t center;
@@ -1248,7 +1263,32 @@ void t3_basics_refresh_customview(float depth, uint8_t tX_selection_customview, 
     	gasPosIdx = 0;
     	if(tX_selection_customview == CVIEW_T3_GasList)
     	{
-    		snprintf(text,TEXTSIZE,"\032\f%c%c",TXT_2BYTE, TXT2BYTE_Gaslist);
+    		/* an air break label replaces the heading: it is the cue that a gas suggestion is an air break */
+    		airBreakLabel = airBreak_labelKind((airBreakHint_t)stateUsed->warnings.airBreak, actualAirBreakOnBreak(&airBreakRemaining_s));
+    		if(airBreakLabel == AB_LABEL_NONE)
+    		{
+    			snprintf(text,TEXTSIZE,"\032\f%c%c",TXT_2BYTE, TXT2BYTE_Gaslist);
+    		}
+    		else
+    		{
+    			uint8_t token = TXT3BYTE_AirBreak;
+
+    			if(airBreakLabel == AB_LABEL_END)
+    			{
+    				token = TXT3BYTE_AirBreakEnd;
+    			}
+    			else if(airBreakLabel == AB_LABEL_RUN)
+    			{
+    				token = TXT3BYTE_AirBreakRun;
+    			}
+    			textpointer = (uint16_t)snprintf(text,TEXTSIZE,"\032\f%c%c",TXT_3BYTE, token);
+    			if(airBreakLabel == AB_LABEL_RUN)
+    			{
+    				text[textpointer++] = ' ';
+    				airBreak_formatMinSec(&text[textpointer], TEXTSIZE - textpointer, airBreakRemaining_s);
+    			}
+    			airBreakBlinkNow = airBreak_labelBlinks(airBreakLabel) && (warning_count_high_time || (get_globalState() == StDMAIRBRK));
+    		}
     	}
     	else
     	{
@@ -1261,7 +1301,14 @@ void t3_basics_refresh_customview(float depth, uint8_t tX_selection_customview, 
     			 snprintf(text,TEXTSIZE,"\032\f%c%c",TXT_2BYTE, TXT2BYTE_GasDemand);
     		 }
     	}
-        GFX_write_string(&FontT42,tXc1,text,0);
+        if(airBreakBlinkNow)
+        {
+        	GFX_write_string_color(&FontT42,tXc1,&text[1],0,CLUT_WarningYellow);	/* skip the heading colour */
+        }
+        else
+        {
+        	GFX_write_string(&FontT42,tXc1,text,0);
+        }
 
         textpointer = 0;
         tXc2->WindowX0 = 0;
@@ -1315,6 +1362,17 @@ void t3_basics_refresh_customview(float depth, uint8_t tX_selection_customview, 
 				}
 				else if((fPpO2ofGasAtThisDepth > fPpO2limitHigh) || (fPpO2ofGasAtThisDepth < fPpO2limitLow))
 					strcpy(&text[textpointer++],"\025");
+				else if(airBreakGasHint)
+				{
+					if(actualAirBreakGasId() == gasId)
+					{
+						strcpy(&text[textpointer++],"\026");	/* Highlight the gas to switch to for the air break */
+					}
+					else
+					{
+						strcpy(&text[textpointer++],"\023");	/* an air break hint takes precedence over the better gas hint */
+					}
+				}
 				else if(actualBetterGasId() == gasId)
 				{
 					strcpy(&text[textpointer++],"\026");	/* Highlight better gas */
@@ -2283,7 +2341,7 @@ uint8_t t3_CheckAfCondition(uint8_t T3CView)
 
 	switch (T3CView)
 	{
-		case  CVIEW_T3_GasList: retVal = (stateUsed->warnings.betterGas) /* switch if better gas is available or depending on ppo2 if in OC mode */
+		case  CVIEW_T3_GasList: retVal = (stateUsed->warnings.betterGas) || (stateUsed->warnings.airBreak) /* switch if better gas or an air break is due, or depending on ppo2 if in OC mode */
 										|| ((stateUsed->diveSettings.diveMode == DIVEMODE_OC) && ((stateUsed->warnings.ppO2Low) || (stateUsed->warnings.ppO2High)));
 
 			break;

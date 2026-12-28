@@ -52,6 +52,11 @@ uint8_t actualAirBreakSetpointCbar(void);		/* loop: setpoint [cbar] to switch to
 /* Switch to the gas or setpoint of the hint, logbook events included. Returns false if there is nothing to switch
  * (no hint, or loop in sensor mode where the setpoint is regulated by the rebreather). */
 bool airBreak_applySwitch(void);
+/* True if airBreak_applySwitch() would switch: there is a hint and, on a loop, the setpoint is not regulated by the
+ * rebreather (sensor mode). The dive screen offers the quick confirmation only then. */
+bool airBreak_canSwitch(void);
+/* True while the diver is on the low ppO2 during a break; *remaining_s (may be NULL) is the low time still owed [s]. */
+bool actualAirBreakOnBreak(uint32_t *remaining_s);
 void set_warning_fallback(void);
 void clear_warning_fallback(void);
 uint8_t debounce_warning_fallback(uint16_t debounceStepms);

@@ -234,6 +234,8 @@ static void testOcCycle(SDiveState *s, const char *label)
 	CHECK(actualAirBreakSetpointCbar() == 0, "%s: no setpoint in OC", label);
 	CHECK(s->warnings.numWarnings == 1, "%s: the hint counts as a warning: %d", label, s->warnings.numWarnings);
 	CHECK(s->warnings.betterGas == 0, "%s: current gas is the better gas", label);
+	CHECK(!actualAirBreakOnBreak(NULL), "%s: not on the break while it is due", label);
+	CHECK(airBreak_canSwitch(), "%s: the switch can be confirmed", label);
 
 	/* switch to air via the gas menu path */
 	CHECK(airBreak_applySwitch(), "%s: switch applied", label);
@@ -246,8 +248,19 @@ static void testOcCycle(SDiveState *s, const char *label)
 	CHECK(s->warnings.betterGas == 0 && s->warnings.numWarnings == 0, "%s: better gas muted: %d %d", label, s->warnings.betterGas, s->warnings.numWarnings);
 	CHECK(actualBetterGasId() == 2, "%s: the better gas itself is still computed", label);
 	CHECK(!airBreak_applySwitch(), "%s: nothing to switch without a hint", label);
+	CHECK(!airBreak_canSwitch(), "%s: nothing to confirm without a hint", label);
+	{
+		uint32_t remaining = 0;
+
+		CHECK(actualAirBreakOnBreak(&remaining) && remaining >= 5 * MIN - 2 && remaining <= 5 * MIN, "%s: on the break, remaining low time: %u", label, (unsigned)remaining);
+	}
 
 	run(s, 4 * MIN + 40);
+	{
+		uint32_t remaining = 0;
+
+		CHECK(actualAirBreakOnBreak(&remaining) && remaining >= 18 && remaining <= 22, "%s: 20 s left: %u", label, (unsigned)remaining);
+	}
 	CHECK(s->warnings.airBreak == WARNING_AIR_BREAK_NONE && s->warnings.betterGas == 0, "%s: still on the break at 4:40", label);
 
 	/* low time complete: back due with O2 (remembered gas) */
@@ -255,6 +268,7 @@ static void testOcCycle(SDiveState *s, const char *label)
 	CHECK(s->warnings.airBreak == WARNING_AIR_BREAK_BACK, "%s: back due: %d", label, s->warnings.airBreak);
 	CHECK(actualAirBreakGasId() == 2, "%s: back to O2: %u", label, actualAirBreakGasId());
 	CHECK(s->warnings.betterGas == 1, "%s: the better gas hint is no longer muted", label);
+	CHECK(!actualAirBreakOnBreak(NULL) && airBreak_canSwitch(), "%s: back due: off the break, switch possible", label);
 	CHECK(s->warnings.numWarnings == 2, "%s: both hints count: %d", label, s->warnings.numWarnings);
 
 	CHECK(airBreak_applySwitch(), "%s: back switch applied", label);
@@ -355,6 +369,8 @@ static void testCcrAuto(void)
 	run(s, 1);
 	CHECK(s->warnings.airBreak == WARNING_AIR_BREAK_BREAK, "break due");
 	CHECK(actualAirBreakSetpointCbar() == 70 && actualAirBreakGasId() == 0, "candidate is the low setpoint closest to the target: %u", actualAirBreakSetpointCbar());
+
+	CHECK(airBreak_canSwitch(), "fixed setpoint: the switch can be confirmed");
 
 	/* lowering the setpoint starts the break */
 	CHECK(airBreak_applySwitch(), "setpoint switch applied");
@@ -484,6 +500,7 @@ static void testCcrSensorMode(void)
 	run(s, 1);
 	CHECK(s->warnings.airBreak == WARNING_AIR_BREAK_BREAK && actualAirBreakSetpointCbar() == 50, "hint in sensor mode");
 	CHECK(!airBreak_applySwitch() && setpointSwitchCalls == 0, "no setpoint switch in sensor mode");
+	CHECK(!airBreak_canSwitch(), "sensor mode: the quick confirmation is not offered");
 
 	/* the loop reaches the low ppO2 */
 	s->lifeData.actualGas.setPoint_cbar = 52;

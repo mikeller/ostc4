@@ -447,6 +447,14 @@ extern const uint16_t text_array2_count;
 		TXT3BYTE_AirBreakHighTime,
 		TXT3BYTE_AirBreakBreakTime,
 		TXT3BYTE_AirBreakBreakPpO2,
+		/* Air break hint on the dive screen. The 2 byte token space is full (TXT2BYTE_END is 256), so these are
+		   3 byte texts. The explicit codes are above the menu text ones and avoid 16 (\020), which
+		   Gfx_colorsscheme_mod() rewrites anywhere in a string. */
+		TXT3BYTE_AirBreak = 24,				/* label: break due */
+		TXT3BYTE_AirBreakRun,				/* label prefix before m:ss: on the break */
+		TXT3BYTE_AirBreakEnd,				/* label: back to the high ppO2 */
+		TXT3BYTE_AirBreakShort,				/* prompt prefix: break */
+		TXT3BYTE_AirBreakEndShort,			/* prompt prefix: back */
 		TXT3BYTE_END,
 	};
 

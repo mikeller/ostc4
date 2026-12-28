@@ -169,6 +169,36 @@ uint32_t airBreak_remainingLow_s(const SAirBreak *ab, const SAirBreakCfg *cfg);
 /* Time until the next break is due [s]. 0 outside of AB_HIGH. */
 uint32_t airBreak_remainingHigh_s(const SAirBreak *ab, const SAirBreakCfg *cfg);
 
+/* Display of the hint (dive screen) ------------------------------------------------*/
+
+/* Label of the air break state in the bottom left field of the dive screen. */
+typedef enum
+{
+	AB_LABEL_NONE = 0,								/* no label: idle, high period */
+	AB_LABEL_BREAK,									/* "Air break": a break is due */
+	AB_LABEL_RUN,									/* "Break m:ss": on the break, remaining low time */
+	AB_LABEL_END									/* "Break end": go back to the high ppO2 */
+} airBreakLabel_t;
+
+/* Content of the bottom left field of the dive screen. */
+typedef enum
+{
+	AB_FIELD_ALGORITHM = 0,							/* GF / VPM / aGF, the existing content */
+	AB_FIELD_CNS_HIGH,								/* "CNS high" warning */
+	AB_FIELD_AIR_BREAK								/* label of the air break state */
+} airBreakField_t;
+
+/* Label for the hint (airBreak_hint()) and the on break state (AB_ON_BREAK). A hint takes precedence. */
+airBreakLabel_t airBreak_labelKind(airBreakHint_t hint, bool onBreak);
+/* True for the labels that call for an action (they blink between the warning and the normal colour). */
+bool airBreak_labelBlinks(airBreakLabel_t kind);
+/* Content of the field: the CNS high warning shows in its phase of the alternation (cnsPhase), in the other phase
+ * the air break label replaces the algorithm line. */
+airBreakField_t airBreak_fieldContent(bool cnsHigh, bool cnsPhase, airBreakLabel_t kind);
+/* Write seconds as "m:ss" (minutes not limited to 2 digits are clamped to 99:59). Returns the length written,
+ * always terminated if size > 0. */
+uint8_t airBreak_formatMinSec(char *out, uint8_t size, uint32_t seconds);
+
 #ifdef __cplusplus
 }
 #endif

@@ -836,6 +836,77 @@ static void testBackTargetCcr(void)
 	CHECK(airBreak_backTargetCcr(71, 0, 0, 70) == 71, "just above the band");
 }
 
+/* Display helpers: label kind, content of the bottom left field and the m:ss format */
+static airBreakLabel_t rigLabel(const Rig *r)
+{
+	return airBreak_labelKind(airBreak_hint(&r->ab), r->ab.state == AB_ON_BREAK);
+}
+
+static void testDisplayHelpers(void)
+{
+	Rig r;
+	char buf[16];
+
+	/* label kind per hint / state */
+	CHECK(airBreak_labelKind(AIR_BREAK_HINT_NONE, false) == AB_LABEL_NONE, "idle / high: no label");
+	CHECK(airBreak_labelKind(AIR_BREAK_HINT_BREAK, false) == AB_LABEL_BREAK, "break due");
+	CHECK(airBreak_labelKind(AIR_BREAK_HINT_BACK, false) == AB_LABEL_END, "back due");
+	CHECK(airBreak_labelKind(AIR_BREAK_HINT_NONE, true) == AB_LABEL_RUN, "on break");
+	CHECK(airBreak_labelKind(AIR_BREAK_HINT_BREAK, true) == AB_LABEL_BREAK, "a hint takes precedence");
+	CHECK(airBreak_labelBlinks(AB_LABEL_BREAK) && airBreak_labelBlinks(AB_LABEL_END), "the two action labels blink");
+	CHECK(!airBreak_labelBlinks(AB_LABEL_RUN) && !airBreak_labelBlinks(AB_LABEL_NONE), "run label is steady, none does not blink");
+
+	/* content of the field: CNS high keeps its phase, the label replaces the algorithm line otherwise */
+	CHECK(airBreak_fieldContent(false, false, AB_LABEL_NONE) == AB_FIELD_ALGORITHM, "nothing: algorithm");
+	CHECK(airBreak_fieldContent(false, true, AB_LABEL_NONE) == AB_FIELD_ALGORITHM, "cns phase without cns high: algorithm");
+	CHECK(airBreak_fieldContent(true, true, AB_LABEL_NONE) == AB_FIELD_CNS_HIGH, "cns high, its phase");
+	CHECK(airBreak_fieldContent(true, false, AB_LABEL_NONE) == AB_FIELD_ALGORITHM, "cns high, other phase, no label");
+	CHECK(airBreak_fieldContent(false, false, AB_LABEL_BREAK) == AB_FIELD_AIR_BREAK, "label without cns high");
+	CHECK(airBreak_fieldContent(false, true, AB_LABEL_RUN) == AB_FIELD_AIR_BREAK, "label, cns phase but no cns high");
+	CHECK(airBreak_fieldContent(true, true, AB_LABEL_END) == AB_FIELD_CNS_HIGH, "cns high wins in its phase");
+	CHECK(airBreak_fieldContent(true, false, AB_LABEL_END) == AB_FIELD_AIR_BREAK, "label in the other phase of cns high");
+
+	/* m:ss */
+	CHECK((airBreak_formatMinSec(buf, sizeof(buf), 0) == 4) && (strcmp(buf, "0:00") == 0), "0:00: '%s'", buf);
+	CHECK((airBreak_formatMinSec(buf, sizeof(buf), 1) == 4) && (strcmp(buf, "0:01") == 0), "0:01: '%s'", buf);
+	CHECK(strcmp((airBreak_formatMinSec(buf, sizeof(buf), 59), buf), "0:59") == 0, "0:59: '%s'", buf);
+	CHECK(strcmp((airBreak_formatMinSec(buf, sizeof(buf), 60), buf), "1:00") == 0, "1:00: '%s'", buf);
+	CHECK(strcmp((airBreak_formatMinSec(buf, sizeof(buf), 5 * MIN), buf), "5:00") == 0, "5:00: '%s'", buf);
+	CHECK((airBreak_formatMinSec(buf, sizeof(buf), 15 * MIN) == 5) && (strcmp(buf, "15:00") == 0), "15:00: '%s'", buf);
+	CHECK(strcmp((airBreak_formatMinSec(buf, sizeof(buf), 14 * MIN + 59), buf), "14:59") == 0, "14:59: '%s'", buf);
+	CHECK(strcmp((airBreak_formatMinSec(buf, sizeof(buf), 100000), buf), "99:59") == 0, "clamped: '%s'", buf);
+	CHECK((airBreak_formatMinSec(buf, 4, 15 * MIN) == 3) && (strcmp(buf, "15:") == 0), "truncated and terminated: '%s'", buf);
+	CHECK((airBreak_formatMinSec(buf, 1, 5 * MIN) == 0) && (buf[0] == 0), "size 1: empty string");
+	buf[0] = 'x';
+	CHECK(airBreak_formatMinSec(buf, 0, 5 * MIN) == 0 && buf[0] == 'x', "size 0: nothing written");
+
+	/* the label follows a full cycle, the countdown runs from the configured low time to 0:01 */
+	rigInit(&r);
+	r.in.cns_pct = 50.0f;
+	rigAt(&r, 0);
+	CHECK(rigLabel(&r) == AB_LABEL_NONE, "no label before the trigger");
+	r.in.cns_pct = 85.0f;
+	rigAt(&r, 100);
+	CHECK(rigLabel(&r) == AB_LABEL_BREAK, "break due: label");
+	r.in.currentPpO2_cbar = LOW_PPO2;
+	rigAt(&r, 110);
+	CHECK(rigLabel(&r) == AB_LABEL_RUN, "on break: run label");
+	airBreak_formatMinSec(buf, sizeof(buf), airBreak_remainingLow_s(&r.ab, &r.cfg));
+	CHECK(strcmp(buf, "5:00") == 0, "countdown starts at the configured low time: '%s'", buf);
+	rigRun(&r, 2 * MIN + 1);
+	airBreak_formatMinSec(buf, sizeof(buf), airBreak_remainingLow_s(&r.ab, &r.cfg));
+	CHECK(strcmp(buf, "2:59") == 0, "countdown: '%s'", buf);
+	rigRun(&r, 2 * MIN + 58);
+	CHECK(rigLabel(&r) == AB_LABEL_RUN, "still on break 1 s early");
+	airBreak_formatMinSec(buf, sizeof(buf), airBreak_remainingLow_s(&r.ab, &r.cfg));
+	CHECK(strcmp(buf, "0:01") == 0, "countdown ends at 0:01: '%s'", buf);
+	rigRun(&r, 1);
+	CHECK(rigLabel(&r) == AB_LABEL_END, "break complete: back label");
+	r.in.currentPpO2_cbar = HIGH_PPO2;
+	rigRun(&r, 10);
+	CHECK(rigLabel(&r) == AB_LABEL_NONE, "high period: no label");
+}
+
 int main(void)
 {
 	testCfgDefaults();
@@ -856,6 +927,7 @@ int main(void)
 	testResetConditions();
 	testTimeSteps();
 	testConfigChangeInRegime();
+	testDisplayHelpers();
 
 	printf("%u checks, %u failures\n", checks, failures);
 	return (failures == 0) ? 0 : 1;
