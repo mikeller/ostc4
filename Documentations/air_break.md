@@ -25,7 +25,7 @@ Defaults and ranges:
 | Setting | Default | Range |
 |---------|---------|-------|
 | Air breaks | off | on / off |
-| CNS trigger | 80 % | 50 .. 90 % |
+| CNS trigger | 80 % | 20 .. 90 % |
 | High ppO2 time | 25 min | 10 .. 60 min |
 | Break time | 5 min | 3 .. 15 min |
 | Break ppO2 | 0.50 bar | 0.21 .. 0.70 bar |

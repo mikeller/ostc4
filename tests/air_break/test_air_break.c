@@ -159,6 +159,16 @@ static void testCfgSanitize(void)
 	CHECK(airBreak_cfgSanitize(&cfg) == 1, "target high");
 	CHECK(cfg.lowTarget_cbar == AIR_BREAK_LOW_TARGET_MAX, "target high clamped %u", cfg.lowTarget_cbar);
 
+	/* the former lower limit of 50 is no longer a limit: 20 .. 49 are valid and kept, 19 is raised to 20 */
+	airBreak_cfgDefaults(&cfg);
+	cfg.cnsTrigger_pct = 49;
+	CHECK(airBreak_cfgSanitize(&cfg) == 0 && cfg.cnsTrigger_pct == 49, "trigger 49 is valid: %u", cfg.cnsTrigger_pct);
+	cfg.cnsTrigger_pct = 20;
+	CHECK(airBreak_cfgSanitize(&cfg) == 0 && cfg.cnsTrigger_pct == 20, "trigger 20 is valid: %u", cfg.cnsTrigger_pct);
+	cfg.cnsTrigger_pct = 19;
+	CHECK(airBreak_cfgSanitize(&cfg) == 1 && cfg.cnsTrigger_pct == 20, "trigger 19 is raised to 20: %u", cfg.cnsTrigger_pct);
+	CHECK(AIR_BREAK_CNS_TRIGGER_MIN == 20 && AIR_BREAK_CNS_TRIGGER_MAX == 90 && AIR_BREAK_CNS_TRIGGER_DEFAULT == 80, "trigger range 20 .. 90, default 80");
+
 	/* the limits themselves are valid */
 	airBreak_cfgDefaults(&cfg);
 	cfg.cnsTrigger_pct = AIR_BREAK_CNS_TRIGGER_MIN;
@@ -364,11 +374,11 @@ static void testTrigger(void)
 
 	/* the trigger follows the configuration */
 	rigInit(&r);
-	r.cfg.cnsTrigger_pct = 50;
-	r.in.cns_pct = 49.99f;
+	r.cfg.cnsTrigger_pct = AIR_BREAK_CNS_TRIGGER_MIN;
+	r.in.cns_pct = 19.99f;
 	rigAt(&r, 10);
 	CHECK(r.ab.state == AB_IDLE, "configured trigger not reached");
-	r.in.cns_pct = 50.0f;
+	r.in.cns_pct = 20.0f;
 	rigAt(&r, 20);
 	CHECK(r.ab.state == AB_BREAK_DUE, "configured trigger reached");
 

@@ -41,7 +41,7 @@
 #define AIR_BREAK_ENABLE_DEFAULT		(0u)	/* off */
 
 #define AIR_BREAK_CNS_TRIGGER_DEFAULT	(80u)	/* [%] */
-#define AIR_BREAK_CNS_TRIGGER_MIN		(50u)
+#define AIR_BREAK_CNS_TRIGGER_MIN		(20u)	/* lowered from 50 as a test aid */
 #define AIR_BREAK_CNS_TRIGGER_MAX		(90u)
 
 #define AIR_BREAK_HIGH_MIN_DEFAULT		(25u)	/* [min] period on the high ppO2 */
