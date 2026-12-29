@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build script for OSTC4 Firmware + RTE using CMake + arm-none-eabi-gcc
-# Usage: ./build.sh [Debug|Release] [clean] [firmware|rte|all]
+# Build script for OSTC4 Firmware + RTE + FontPack using CMake + arm-none-eabi-gcc
+# Usage: ./build.sh [Debug|Release] [clean] [firmware|rte|fontpack|all]
 set -euo pipefail
 
 BUILD_TYPE="${1:-Debug}"
@@ -35,6 +35,8 @@ if [[ "${TARGET_FILTER}" == "firmware" ]]; then
     cmake --build "${BUILD_DIR}" --parallel "$(nproc)" --target OSTC4_Firmware.elf
 elif [[ "${TARGET_FILTER}" == "rte" ]]; then
     cmake --build "${BUILD_DIR}" --parallel "$(nproc)" --target OSTC4_RTE.elf
+elif [[ "${TARGET_FILTER}" == "fontpack" ]]; then
+    cmake --build "${BUILD_DIR}" --parallel "$(nproc)" --target OSTC4_FontPack.elf
 else
     cmake --build "${BUILD_DIR}" --parallel "$(nproc)"
 fi
@@ -42,4 +44,5 @@ fi
 echo ""
 echo "Build complete. Artifacts in ${BUILD_DIR}:"
 ls -lh "${BUILD_DIR}"/OSTC4_Firmware.elf "${BUILD_DIR}"/OSTC4_Firmware.bin \
-      "${BUILD_DIR}"/OSTC4_RTE.elf "${BUILD_DIR}"/OSTC4_RTE.bin 2>/dev/null || true
+      "${BUILD_DIR}"/OSTC4_RTE.elf "${BUILD_DIR}"/OSTC4_RTE.bin \
+      "${BUILD_DIR}"/OSTC4_FontPack.elf "${BUILD_DIR}"/OSTC4_FontPack.bin 2>/dev/null || true

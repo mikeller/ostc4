@@ -29,9 +29,8 @@
             "preLaunchTask": "build-debug-firmware",
             "overrideLaunchCommands": [
                 "monitor reset halt",
-                "monitor flash erase_sector 0 6 23",
-                "monitor flash write_image erase build/debug/OSTC4_Firmware.elf",
-                "monitor flash verify_image build/debug/OSTC4_Firmware.elf",
+                "monitor flash write_image erase build/debug/OSTC4_Firmware.bin 0x08040000",
+                "monitor flash verify_image build/debug/OSTC4_Firmware.bin 0x08040000",
                 "monitor reset halt",
                 "tbreak main",
                 "continue"

@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 # Projects: OSTC4_Firmware (CPU1/STM32F429) + OSTC4_RTE (CPU2/STM32F411)
+#           + OSTC4_FontPack (upper font region, CPU1/STM32F429)
 project(OSTC4 C ASM)
 
 set(CMAKE_C_STANDARD 11)
@@ -111,10 +112,11 @@ target_link_options(OSTC4_Firmware.elf PRIVATE
 target_link_libraries(OSTC4_Firmware.elf PRIVATE OSTC4_FontPack m)
 
 # Post-build: strip .upper* sections, generate .bin, print size
+# Flags must be a CMake list (unquoted set) so each flag reaches objcopy as its own argument
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
-    set(FW_OBJCOPY_FLAGS "-R .upper* -R .font_firmware_data")
+    set(FW_OBJCOPY_FLAGS -R .upper* -R .font_firmware_data)
 else()
-    set(FW_OBJCOPY_FLAGS "-R .upper*")
+    set(FW_OBJCOPY_FLAGS -R .upper*)
 endif()
 
 add_custom_command(TARGET OSTC4_Firmware.elf POST_BUILD
@@ -177,5 +179,65 @@ add_custom_command(TARGET OSTC4_RTE.elf POST_BUILD
             OSTC4_RTE.bin
     COMMAND ${CMAKE_SIZE} $<TARGET_FILE:OSTC4_RTE.elf>
     COMMENT "RTE: Generating binary and printing size"
+    VERBATIM
+)
+
+# ===========================================================================
+# Target 3: OSTC4_FontPack — upper font region (CPU1/STM32F429IITx)
+# Mirrors the Eclipse FontPack project (RefPrj/FontPack/.cproject):
+# - BUILD_LIBRARY makes base_upperRegion.c include the font/image headers
+#   whose data lands in the .upper* sections (UPPER region at 0x08132000)
+# - Debug config defines DEBUG and includes the startup file (runnable
+#   font-check image with main()); Release omits both (no main() then),
+#   matching the Eclipse source entries that exclude the startup folder
+# - Post-build extracts ONLY the upper region sections into the .bin
+#   (.font_firmware_data at 0x08132000 + .upper*), which is flashed at
+#   the UPPER region base 0x08132000 (see flash.sh fontpack)
+# - No garbage collection (Eclipse FontPack Release has gc-sections disabled):
+#   unreferenced font sections must survive so the .bin contains the complete
+#   upper region. --no-gc-sections overrides the global --gc-sections that
+#   cmake/arm-none-eabi-gcc.cmake sets via CMAKE_EXE_LINKER_FLAGS_INIT.
+# - Release additionally uses -nostartfiles (see above).
+# ===========================================================================
+
+set(FONTPACK_EXE_SOURCES
+    "${CMAKE_SOURCE_DIR}/FontPack/base_upperRegion.c"
+    "${CMAKE_SOURCE_DIR}/Discovery/Src/system_stm32f4xx_special_plus_256k.c"
+    "${CMAKE_SOURCE_DIR}/Common/Drivers/Src/syscalls.c"
+)
+set(FONTPACK_LINK_OPTIONS
+    -T${CMAKE_SOURCE_DIR}/Common/CPU1-F429.ld
+    -nodefaultlibs
+    -u _printf_float
+    -Wl,--no-gc-sections
+    -Wl,-Map=$<TARGET_FILE_BASE_NAME:OSTC4_FontPack.elf>.map
+)
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    # Eclipse Debug config: startup file included, DEBUG defined -> runnable
+    # font-check image with main(); crt0/crti stay in the link (_init for
+    # __libc_init_array, which the startup file calls)
+    list(APPEND FONTPACK_EXE_SOURCES "${CMAKE_SOURCE_DIR}/Discovery/Src/startup_stm32f429xx.s")
+else()
+    # Eclipse Release config: no startup file, no DEBUG -> no main(); keep
+    # libgloss crt0.o out of the link, it would demand a main() symbol
+    list(APPEND FONTPACK_LINK_OPTIONS -nostartfiles)
+endif()
+
+add_executable(OSTC4_FontPack.elf ${FONTPACK_EXE_SOURCES})
+
+target_include_directories(OSTC4_FontPack.elf PRIVATE ${FW_INCLUDE_DIRS})
+target_compile_definitions(OSTC4_FontPack.elf PRIVATE ${FW_DEFINES} BUILD_LIBRARY)
+target_compile_options(OSTC4_FontPack.elf PRIVATE ${OPT_FLAGS})
+
+target_link_options(OSTC4_FontPack.elf PRIVATE ${FONTPACK_LINK_OPTIONS})
+target_link_libraries(OSTC4_FontPack.elf PRIVATE m)
+
+# Post-build per Eclipse FontPack .cproject: objcopy -j.font_firmware_data -j .upper*
+add_custom_command(TARGET OSTC4_FontPack.elf POST_BUILD
+    COMMAND ${CMAKE_OBJCOPY} -j .font_firmware_data -j .upper* -O binary
+            $<TARGET_FILE:OSTC4_FontPack.elf>
+            OSTC4_FontPack.bin
+    COMMAND ${CMAKE_SIZE} $<TARGET_FILE:OSTC4_FontPack.elf>
+    COMMENT "FontPack: Generating upper-region binary and printing size"
     VERBATIM
 )

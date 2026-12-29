@@ -3,7 +3,7 @@
 # Usage:
 #   ./flash.sh firmware [Debug|Release]   Flash main firmware (CPU1) to 0x08040000
 #   ./flash.sh rte [Debug|Release]        Flash RTE firmware (CPU2) to 0x08000000
-#   ./flash.sh fonts [Debug|Release]      Flash font/upper region to 0x08132000
+#   ./flash.sh fontpack [Debug|Release]   Flash FontPack upper region bin to 0x08132000
 #   ./flash.sh bootloader <file.bin>      Flash bootloader to 0x08000000 (CPU1 only!)
 #   ./flash.sh erase                      Mass-erase flash
 set -euo pipefail
@@ -37,23 +37,11 @@ case "${WHAT}" in
     rte)
         flash_bin "${BUILD_DIR}/OSTC4_RTE.bin" "${ADDR_RTE}" "RTE (CPU2)"
         ;;
-    fonts)
-        # Font/upper region: strip everything below UPPER from the firmware bin
-        # The .upper* sections start at 0x08132000; objcopy already removed them
-        # from the .bin in Release, so we need the full ELF here.
-        ELF="${BUILD_DIR}/OSTC4_Firmware.elf"
-        if [[ ! -f "${ELF}" ]]; then
-            echo "ERROR: ${ELF} not found" >&2; exit 1
-        fi
-        echo "Extracting upper region (fonts) from ${ELF} -> ${ADDR_FONTS}"
-        TMPBIN="$(mktemp --suffix=.bin)"
-        arm-none-eabi-objcopy -O binary \
-            --only-section=.upper_fonts --only-section=.upper_directory \
-            --only-section=.font_firmware_data \
-            "${ELF}" "${TMPBIN}" 2>/dev/null || \
-        arm-none-eabi-objcopy -O binary --set-start=0x08132000 "${ELF}" "${TMPBIN}"
-        flash_bin "${TMPBIN}" "${ADDR_FONTS}" "Fonts/Upper region"
-        rm -f "${TMPBIN}"
+    fontpack)
+        # FontPack project bin (Eclipse-style build): contains ONLY the upper
+        # region sections (.font_firmware_data at 0x08132000 + .upper*), so it
+        # is flashed at the UPPER region base address.
+        flash_bin "${BUILD_DIR}/OSTC4_FontPack.bin" "${ADDR_FONTS}" "FontPack upper region (CPU1)"
         ;;
     bootloader)
         BIN="${3:-}"
@@ -73,11 +61,11 @@ case "${WHAT}" in
             -c "init; reset halt; stm32f4x mass_erase 0; exit" 2>&1 | grep -E "erased|shutdown|Error" || true
         ;;
     *)
-        echo "Usage: $0 {firmware|rte|fonts|bootloader|erase|erase-all} [Debug|Release] [file.bin]"
+        echo "Usage: $0 {firmware|rte|fontpack|bootloader|erase|erase-all} [Debug|Release] [file.bin]"
         echo ""
         echo "  firmware   Flash CPU1 main firmware to ${ADDR_FIRMWARE}"
         echo "  rte        Flash CPU2 RTE firmware to ${ADDR_RTE}"
-        echo "  fonts      Flash font/upper region to ${ADDR_FONTS}"
+        echo "  fontpack   Flash FontPack upper region bin to ${ADDR_FONTS} (build: ./build.sh [Debug|Release] fontpack)"
         echo "  bootloader Flash CPU1 bootloader to ${ADDR_BOOT} (needs .bin path)"
         echo "  erase      Erase only firmware sectors (0x08040000+, sectors 6-23) — bootloader safe"
         echo "  erase-all  Mass-erase ENTIRE flash including bootloader (destructive!)"
