@@ -3969,7 +3969,9 @@ void t7_miniLiveLogProfile(void)
 
 
 
-static uint16_t ChargerLog[60] = {10,10,10,10,10,10,10,10,10,10,
+#define CHARGER_LOG_SIZE 60
+
+static uint16_t ChargerLog[CHARGER_LOG_SIZE] = {10,10,10,10,10,10,10,10,10,10,
 								  10,10,10,10,10,10,10,10,10,10,
 								  10,10,10,10,10,10,10,10,10,10,
 								  10,10,10,10,10,10,10,10,10,10,
@@ -3980,6 +3982,7 @@ uint16_t LogDeltaCharge(float charge)
 {
 	static uint8_t curIndex = 0;
 	static float averageSpeed = 0.0;
+	static uint16_t lastLevel = 10; /* last smoothed output, matches ChargerLog initialization */
 	uint16_t level = 0;
 	uint16_t completeSec = 0;
 
@@ -4017,16 +4020,17 @@ uint16_t LogDeltaCharge(float charge)
 	}
 	if(curIndex > 1)
 	{
-		level = (level + ChargerLog[curIndex - 1]) / 2; /* smooth small jumps */
+		level = (level + lastLevel) / 2; /* smooth small jumps */
 	}
-	if(curIndex < 59)
+	lastLevel = level;
+	if(curIndex < CHARGER_LOG_SIZE) /* fill all entries before scrolling, so no pre-fill value enters the graph */
 	{
 		ChargerLog[curIndex++] = level;
 	}
 	else
 	{
-		memmove(&ChargerLog[0], &ChargerLog[1], sizeof(ChargerLog) - 1);
-		ChargerLog[curIndex] = level;
+		memmove(&ChargerLog[0], &ChargerLog[1], sizeof(ChargerLog) - sizeof(ChargerLog[0]));
+		ChargerLog[CHARGER_LOG_SIZE - 1] = level;
 	}
 	if(curIndex > 1)	/* estimate time til charging is complete */
 	{
@@ -4050,6 +4054,7 @@ void t7_ChargerView(void)
 	static float lastCharge = 0.0;
 	float localCharge = 0.0;
 	static uint32_t lastTick = 0;
+	static uint32_t lastChargeTick = 0;
 	uint32_t curTick = 0;
 	static float speed = 0.0;
 	float deltatime = 0.0;
@@ -4094,7 +4099,7 @@ void t7_ChargerView(void)
 			{
 				if(lastCharge < localCharge)
 				{
-					speed = (localCharge - lastCharge) * 1000.0 / deltatime;
+					speed = (localCharge - lastCharge) * 1000.0 / (curTick - lastChargeTick);
 				}
 
 				if(localCharge > 100.0)
@@ -4102,6 +4107,7 @@ void t7_ChargerView(void)
 					localCharge = 100.0;
 				}
 				lastCharge = localCharge;
+				lastChargeTick = curTick;
 			}
 			deltatime = 0;
 			remainingSec = LogDeltaCharge(speed);
@@ -4171,11 +4177,11 @@ void t7_ChargerView(void)
 
     if(stateUsed->chargeStatus != CHARGER_off)
     {
-    	GFX_graph_print(&t7screen, &wintemp, 1,1,0, 10, getChargeLog(), 60, CLUT_Font030, NULL);
+    	GFX_graph_print(&t7screen, &wintemp, 1,1,0, 10, getChargeLog(), CHARGER_LOG_SIZE, CLUT_Font030, NULL);
     }
     else
     {
-        	GFX_graph_print(&t7screen, &wintemp, 1,1,0, 10, getChargeLog(), 60, CLUT_Font031, NULL);
+        	GFX_graph_print(&t7screen, &wintemp, 1,1,0, 10, getChargeLog(), CHARGER_LOG_SIZE, CLUT_Font031, NULL);
     }
 
 }
