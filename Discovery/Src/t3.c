@@ -1373,7 +1373,7 @@ void t3_basics_refresh_customview(float depth, uint8_t tX_selection_customview, 
 						strcpy(&text[textpointer++],"\023");	/* an air break hint takes precedence over the better gas hint */
 					}
 				}
-				else if(actualBetterGasId() == gasId)
+				else if((actualBetterGasId() == gasId) && !actualAirBreakOnBreak(NULL))	/* the better gas hint is muted during an air break */
 				{
 					strcpy(&text[textpointer++],"\026");	/* Highlight better gas */
 				}
