@@ -1319,7 +1319,7 @@ void t3_basics_refresh_customview(float depth, uint8_t tX_selection_customview, 
         	tXc2->WindowY1 = 0;
         }
 
-        pGasLine = settingsGetPointer()->gas;
+        pGasLine = stateUsed->diveSettings.gas;	/* live table: the dive gas menu changes this one, not the settings */
         if(actualLeftMaxDepth(stateUsed))
             fPpO2limitHigh = (float)(settingsGetPointer()->ppO2_max_deco) / 100;
         else
