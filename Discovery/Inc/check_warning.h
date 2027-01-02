@@ -28,6 +28,7 @@
 #define CHECK_WARNING_H
 
 #include <stdint.h>
+#include <stdbool.h>
 #include "data_central.h"
 
 
@@ -43,6 +44,19 @@ uint8_t actualBetterGasId(void);
 uint8_t actualBetterBailoutGasId(void);
 uint8_t actualBetterSetpointId(void);
 uint8_t actualLeftMaxDepth(const SDiveState * pDiveState);
+
+/* Air break hint (see air_break.h). Valid for the state in use, the same as warnings.airBreak. */
+uint8_t actualAirBreakHint(void);				/* WARNING_AIR_BREAK_NONE / _BREAK / _BACK */
+uint8_t actualAirBreakGasId(void);				/* OC / bailout: gas id (1..5) to switch to, 0 if none */
+uint8_t actualAirBreakSetpointCbar(void);		/* loop: setpoint [cbar] to switch to, 0 if none */
+/* Switch to the gas or setpoint of the hint, logbook events included. Returns false if there is nothing to switch
+ * (no hint, or loop in sensor mode where the setpoint is regulated by the rebreather). */
+bool airBreak_applySwitch(void);
+/* True if airBreak_applySwitch() would switch: there is a hint and, on a loop, the setpoint is not regulated by the
+ * rebreather (sensor mode). The dive screen offers the quick confirmation only then. */
+bool airBreak_canSwitch(void);
+/* True while the diver is on the low ppO2 during a break; *remaining_s (may be NULL) is the low time still owed [s]. */
+bool actualAirBreakOnBreak(uint32_t *remaining_s);
 void set_warning_fallback(void);
 void clear_warning_fallback(void);
 uint8_t debounce_warning_fallback(uint16_t debounceStepms);

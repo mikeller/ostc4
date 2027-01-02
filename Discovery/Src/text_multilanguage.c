@@ -2178,6 +2178,36 @@ static uint8_t text_FR_Save[] = "";
 static uint8_t text_IT_Save[] = "";
 static uint8_t text_ES_Save[] = "";
 
+static uint8_t text_EN_AirBreak[] = "Air break";
+static uint8_t text_DE_AirBreak[] = "Luftpause";
+static uint8_t text_FR_AirBreak[] = "Pause air";
+static uint8_t text_IT_AirBreak[] = "Pausa aria";
+static uint8_t text_ES_AirBreak[] = "Pausa aire";
+
+static uint8_t text_EN_AirBreakRun[] = "Break";
+static uint8_t text_DE_AirBreakRun[] = "Pause";
+static uint8_t text_FR_AirBreakRun[] = "Pause";
+static uint8_t text_IT_AirBreakRun[] = "Pausa";
+static uint8_t text_ES_AirBreakRun[] = "Pausa";
+
+static uint8_t text_EN_AirBreakEnd[] = "Break end";
+static uint8_t text_DE_AirBreakEnd[] = "Pausenende";
+static uint8_t text_FR_AirBreakEnd[] = "Fin pause";
+static uint8_t text_IT_AirBreakEnd[] = "Fine pausa";
+static uint8_t text_ES_AirBreakEnd[] = "Fin pausa";
+
+static uint8_t text_EN_AirBreakShort[] = "Brk";
+static uint8_t text_DE_AirBreakShort[] = "Pse";
+static uint8_t text_FR_AirBreakShort[] = "Pse";
+static uint8_t text_IT_AirBreakShort[] = "Psa";
+static uint8_t text_ES_AirBreakShort[] = "Psa";
+
+static uint8_t text_EN_AirBreakEndShort[] = "End";
+static uint8_t text_DE_AirBreakEndShort[] = "End";
+static uint8_t text_FR_AirBreakEndShort[] = "Fin";
+static uint8_t text_IT_AirBreakEndShort[] = "Fin";
+static uint8_t text_ES_AirBreakEndShort[] = "Fin";
+
 static uint8_t text_EN_AscentRate[] = "Ascent rate";
 static uint8_t text_DE_AscentRate[] = "Aufstiegsrate";
 static uint8_t text_FR_AscentRate[] = "";
@@ -2189,6 +2219,36 @@ static uint8_t text_DE_TargetRate[] = "Zielrate";
 static uint8_t text_FR_TargetRate[] = "";
 static uint8_t text_IT_TargetRate[] = "";
 static uint8_t text_ES_TargetRate[] = "";
+
+static uint8_t text_EN_AirBreaks[] = "Air breaks";
+static uint8_t text_DE_AirBreaks[] = "Air Breaks";
+static uint8_t text_FR_AirBreaks[] = "";
+static uint8_t text_IT_AirBreaks[] = "";
+static uint8_t text_ES_AirBreaks[] = "";
+
+static uint8_t text_EN_AirBreakCnsTrigger[] = "CNS trigger";
+static uint8_t text_DE_AirBreakCnsTrigger[] = "CNS-Schwelle";
+static uint8_t text_FR_AirBreakCnsTrigger[] = "";
+static uint8_t text_IT_AirBreakCnsTrigger[] = "";
+static uint8_t text_ES_AirBreakCnsTrigger[] = "";
+
+static uint8_t text_EN_AirBreakHighTime[] = "High ppO2 time";
+static uint8_t text_DE_AirBreakHighTime[] = "Zeit hohes ppO2";
+static uint8_t text_FR_AirBreakHighTime[] = "";
+static uint8_t text_IT_AirBreakHighTime[] = "";
+static uint8_t text_ES_AirBreakHighTime[] = "";
+
+static uint8_t text_EN_AirBreakBreakTime[] = "Break time";
+static uint8_t text_DE_AirBreakBreakTime[] = "Break-Dauer";
+static uint8_t text_FR_AirBreakBreakTime[] = "";
+static uint8_t text_IT_AirBreakBreakTime[] = "";
+static uint8_t text_ES_AirBreakBreakTime[] = "";
+
+static uint8_t text_EN_AirBreakBreakPpO2[] = "Break ppO2";
+static uint8_t text_DE_AirBreakBreakPpO2[] = "Break-ppO2";
+static uint8_t text_FR_AirBreakBreakPpO2[] = "";
+static uint8_t text_IT_AirBreakBreakPpO2[] = "";
+static uint8_t text_ES_AirBreakBreakPpO2[] = "";
 
 /* Lookup Table -------------------------------------------------------------*/
 
@@ -2536,8 +2596,18 @@ const tText text_array2[] =
 	{(uint8_t)TXT3BYTE_Target,	{text_EN_Target, text_DE_Target, text_FR_Target, text_IT_Target, text_ES_Target}},
 	{(uint8_t)TXT3BYTE_Memory,	{text_EN_Memory, text_DE_Memory, text_FR_Memory, text_IT_Memory, text_ES_Memory}},
 	{(uint8_t)TXT3BYTE_Save,	{text_EN_Save, text_DE_Save, text_FR_Save, text_IT_Save, text_ES_Save}},
+	{(uint8_t)TXT3BYTE_AirBreak,	{text_EN_AirBreak, text_DE_AirBreak, text_FR_AirBreak, text_IT_AirBreak, text_ES_AirBreak}},
+	{(uint8_t)TXT3BYTE_AirBreakRun,	{text_EN_AirBreakRun, text_DE_AirBreakRun, text_FR_AirBreakRun, text_IT_AirBreakRun, text_ES_AirBreakRun}},
+	{(uint8_t)TXT3BYTE_AirBreakEnd,	{text_EN_AirBreakEnd, text_DE_AirBreakEnd, text_FR_AirBreakEnd, text_IT_AirBreakEnd, text_ES_AirBreakEnd}},
+	{(uint8_t)TXT3BYTE_AirBreakShort,	{text_EN_AirBreakShort, text_DE_AirBreakShort, text_FR_AirBreakShort, text_IT_AirBreakShort, text_ES_AirBreakShort}},
+	{(uint8_t)TXT3BYTE_AirBreakEndShort,	{text_EN_AirBreakEndShort, text_DE_AirBreakEndShort, text_FR_AirBreakEndShort, text_IT_AirBreakEndShort, text_ES_AirBreakEndShort}},
 	{(uint8_t)TXT3BYTE_AscentRate,	{text_EN_AscentRate, text_DE_AscentRate, text_FR_AscentRate, text_IT_AscentRate, text_ES_AscentRate}},
 	{(uint8_t)TXT3BYTE_TargetRate,	{text_EN_TargetRate, text_DE_TargetRate, text_FR_TargetRate, text_IT_TargetRate, text_ES_TargetRate}},
+	{(uint8_t)TXT3BYTE_AirBreaks,	{text_EN_AirBreaks, text_DE_AirBreaks, text_FR_AirBreaks, text_IT_AirBreaks, text_ES_AirBreaks}},
+	{(uint8_t)TXT3BYTE_AirBreakCnsTrigger,	{text_EN_AirBreakCnsTrigger, text_DE_AirBreakCnsTrigger, text_FR_AirBreakCnsTrigger, text_IT_AirBreakCnsTrigger, text_ES_AirBreakCnsTrigger}},
+	{(uint8_t)TXT3BYTE_AirBreakHighTime,	{text_EN_AirBreakHighTime, text_DE_AirBreakHighTime, text_FR_AirBreakHighTime, text_IT_AirBreakHighTime, text_ES_AirBreakHighTime}},
+	{(uint8_t)TXT3BYTE_AirBreakBreakTime,	{text_EN_AirBreakBreakTime, text_DE_AirBreakBreakTime, text_FR_AirBreakBreakTime, text_IT_AirBreakBreakTime, text_ES_AirBreakBreakTime}},
+	{(uint8_t)TXT3BYTE_AirBreakBreakPpO2,	{text_EN_AirBreakBreakPpO2, text_DE_AirBreakBreakPpO2, text_FR_AirBreakBreakPpO2, text_IT_AirBreakBreakPpO2, text_ES_AirBreakBreakPpO2}},
 
 
 };

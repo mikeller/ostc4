@@ -310,6 +310,11 @@ typedef struct
 } 	SLifeData2;
 
 
+/* values of SWarnings.airBreak, same numbering as airBreakHint_t in air_break.h */
+#define WARNING_AIR_BREAK_NONE		(0)
+#define WARNING_AIR_BREAK_BREAK		(1)		/* go on a break: switch to the low ppO2 gas / setpoint */
+#define WARNING_AIR_BREAK_BACK		(2)		/* the break is over: go back to the high ppO2 gas / setpoint */
+
 typedef struct
 {
 	//warnings
@@ -327,6 +332,7 @@ typedef struct
 	int8_t betterGas;
 	int8_t fallback;
 	int8_t betterSetpoint;
+	int8_t airBreak;		/* hint of the air break regime: WARNING_AIR_BREAK_* */
 	int8_t co2High;
 #ifdef ENABLE_BOTTLE_SENSOR
 	int8_t newPressure;

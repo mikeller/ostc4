@@ -43,6 +43,7 @@
 #include "data_central.h"
 #include "hud.h"
 #include "ascent_guide.h"
+#include "air_break.h"
 
 static uint8_t settingsWarning = 0;		/* Active if setting values have been corrected */
 static SSettingsStatus SettingsStatus;  /* Structure containing number of corrections and first occurrence */
@@ -98,7 +99,7 @@ const SFirmwareData firmware_FirmwareData __attribute__( (section(".firmware_fir
  * There might even be entries with fixed values that have no range
  */
 const SSettings SettingsStandard = {
-    .header = 0xFFFF0033,
+    .header = 0xFFFF0034,
     .warning_blink_dsec = 8 * 2,
     .lastDiveLogId = 0,
     .logFlashNextSampleStartAddress = SAMPLESTART,
@@ -374,6 +375,11 @@ const SSettings SettingsStandard = {
     .compassMountTilt = 0,
 	.gnssCoord.fLat = 0.0,
 	.gnssCoord.fLon = 0.0,
+	.airBreak.enable = AIR_BREAK_ENABLE_DEFAULT,
+	.airBreak.cnsTrigger_pct = AIR_BREAK_CNS_TRIGGER_DEFAULT,
+	.airBreak.highMinutes = AIR_BREAK_HIGH_MIN_DEFAULT,
+	.airBreak.lowMinutes = AIR_BREAK_LOW_MIN_DEFAULT,
+	.airBreak.lowTarget_cbar = AIR_BREAK_LOW_TARGET_DEFAULT,
 };
 
 /* Private function prototypes -----------------------------------------------*/
@@ -711,6 +717,9 @@ void set_new_settings_missing_in_ext_flash(uint8_t whichSettings)
     	// no break;
     case 0xFFFF0032:
     	memset(&pSettings->ascentGuide, 0, sizeof(pSettings->ascentGuide));		/* no target, rates and depths not set */
+    	// no break;
+    case 0xFFFF0033:
+    	airBreak_cfgDefaults(&pSettings->airBreak);		/* off */
     	// no break;
     default:
         pSettings->header = pStandard->header;
@@ -2073,6 +2082,12 @@ uint8_t check_and_correct_settings(uint8_t whichSettings)
     }
     parameterId++; /* 112 */
     if (ascentGuide_sanitizeCfg(&pSettings->ascentGuide) != 0)
+    {
+        corrections++;
+        setFirstCorrection(parameterId);
+    }
+    parameterId++; /* 113 */
+    if (airBreak_cfgSanitize(&pSettings->airBreak) != 0)
     {
         corrections++;
         setFirstCorrection(parameterId);

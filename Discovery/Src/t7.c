@@ -53,6 +53,8 @@
 #include "cavemode.h"
 #include "compass_rose.h"
 #include "ascent_guide.h"
+#include "air_break.h"
+#include "check_warning.h"
 
 #define TIMER_ACTION_DELAY_S 10
 
@@ -2625,6 +2627,47 @@ void t7_refresh_customview(void)
 }
 
 
+/* Air break hint (see air_break.h). The label is the cue that a gas / setpoint suggestion is an air break. */
+
+/* Label in the bottom left field: "Air break", "Break m:ss" or "Break end". It is in FontT24 as FontT42 ("CNS high")
+ * does not fit the field (162 to 173 px): "Break 15:00" alone is 223 px in FontT42 and 130 px in FontT24. For the same
+ * reason the CCR / Bailout line is not drawn while the label is shown. steady: do not blink (quick action prompt). */
+static void t7_writeAirBreakLabel(airBreakLabel_t label, uint32_t remaining_s, bool steady)
+{
+    char text[TEXTSIZE];
+    uint8_t n;
+    uint8_t token;
+
+    switch(label)
+    {
+    case AB_LABEL_BREAK:	token = TXT3BYTE_AirBreak;		break;
+    case AB_LABEL_END:		token = TXT3BYTE_AirBreakEnd;	break;
+    case AB_LABEL_RUN:		token = TXT3BYTE_AirBreakRun;	break;
+    default:
+        return;
+    }
+
+    /* the text starts with the normal colour (\020), the warning colour is applied by skipping it */
+    n = (uint8_t)snprintf(text, TEXTSIZE, "\020\f%c%c", TXT_3BYTE, token);
+    if(label == AB_LABEL_RUN)
+    {
+        text[n++] = ' ';
+        airBreak_formatMinSec(&text[n], TEXTSIZE - n, remaining_s);
+    }
+
+    if(airBreak_labelBlinks(label) && (steady || warning_count_high_time))
+    {
+        GFX_write_string_color(&FontT24, &t7c1, &text[1], 0, CLUT_WarningYellow);
+    }
+    else
+    {
+        /* "Break m:ss", or the off phase of the blinking, where the label stays readable in the normal colour */
+        Gfx_colorsscheme_mod(text, 0);
+        GFX_write_string(&FontT24, &t7c1, text, 0);
+    }
+}
+
+
 /* DIVE MODE
  */
 void t7_refresh_divemode(void)
@@ -2834,7 +2877,12 @@ void t7_refresh_divemode(void)
     }
 
     /* Menu Selection (and gas mix) */
-    if(get_globalState() == StDMGAS)
+    if((get_globalState() == StDMAIRBRK) && stateUsed->warnings.airBreak)
+    {
+        tHome_airBreakPrompt(TextR1, TEXTSIZE);
+        GFX_write_string_color(&FontT48,&t7c2,TextR1,0,CLUT_WarningYellow);
+    }
+    else if(get_globalState() == StDMGAS)
     {
         textPointer = 0;
         TextR1[textPointer++] = '\a';
@@ -2942,9 +2990,15 @@ void t7_refresh_divemode(void)
         oxygen_percentage -= stateUsed->lifeData.actualGas.nitrogen_percentage;
         oxygen_percentage -= stateUsed->lifeData.actualGas.helium_percentage;
 
+        /* An air break hint highlights the field it affects and takes precedence over the better gas / setpoint hints */
+        const bool airBreakHint = (stateUsed->warnings.airBreak != WARNING_AIR_BREAK_NONE);
+        const bool airBreakLoop = isLoopMode(stateUsed->diveSettings.diveMode);
+        const bool highlightGas = airBreakHint ? !airBreakLoop : (stateUsed->warnings.betterGas != 0);
+        const bool highlightSetpoint = airBreakHint ? airBreakLoop : (stateUsed->warnings.betterSetpoint != 0);
+
         textPointer = 0;
         TextC2[textPointer++] = '\020';
-        if(stateUsed->warnings.betterGas && warning_count_high_time)
+        if(highlightGas && warning_count_high_time)
         {
             TextC2[textPointer++] = '\a';
         }
@@ -2965,7 +3019,7 @@ void t7_refresh_divemode(void)
         TextC2[textPointer++] = '\002';
         textPointer += tHome_gas_writer(oxygen_percentage,stateUsed->lifeData.actualGas.helium_percentage,&TextC2[textPointer]);
 
-        if(stateUsed->warnings.betterGas && warning_count_high_time)
+        if(highlightGas && warning_count_high_time)
         {
             if(TextC2[0] == '\020')
             {
@@ -2985,7 +3039,7 @@ void t7_refresh_divemode(void)
             {
                 snprintf(TextC2,TEXTSIZE,"\020%01.2f",stateUsed->lifeData.ppO2);
 
-                if(stateUsed->warnings.betterSetpoint && warning_count_high_time && (stateUsed->diveSettings.diveMode == DIVEMODE_CCR))
+                if(highlightSetpoint && warning_count_high_time && (stateUsed->diveSettings.diveMode == DIVEMODE_CCR))
                 {
                     TextC2[0] = '\a'; // inverse instead of color \020
                     GFX_write_string_color(&FontT48,&t7c2,TextC2,0,CLUT_WarningYellow);
@@ -3008,13 +3062,21 @@ void t7_refresh_divemode(void)
     /* algorithm, ccr, bailout and battery */
     /* and permanent warnings (CNS) */
 
-    if((stateUsed->warnings.cnsHigh) && display_count_high_time)
+    uint32_t airBreakRemaining_s = 0;
+    const airBreakLabel_t airBreakLabel = airBreak_labelKind((airBreakHint_t)stateUsed->warnings.airBreak, actualAirBreakOnBreak(&airBreakRemaining_s));
+    const airBreakField_t airBreakField = airBreak_fieldContent(stateUsed->warnings.cnsHigh != 0, display_count_high_time != 0, airBreakLabel);
+
+    if(airBreakField == AB_FIELD_CNS_HIGH)
     {
         TextC2[0] = '\f';
         TextC2[1] = TXT_2BYTE;
         TextC2[2] = TXT2BYTE_WarnCnsHigh;
         TextC2[3] = 0;
         GFX_write_string_color(&FontT42,&t7c1,TextC2,0,CLUT_WarningRed);
+    }
+    else if(airBreakField == AB_FIELD_AIR_BREAK)
+    {
+        t7_writeAirBreakLabel(airBreakLabel, airBreakRemaining_s, (get_globalState() == StDMAIRBRK));
     }
     else
     {

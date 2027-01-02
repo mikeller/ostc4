@@ -77,6 +77,7 @@ $(BUILD_DIR)/Discovery/Src/hud.c \
 $(BUILD_DIR)/Discovery/Src/cavemode.c \
 $(BUILD_DIR)/Discovery/Src/compass_rose.c \
 $(BUILD_DIR)/Discovery/Src/ascent_guide.c \
+$(BUILD_DIR)/Discovery/Src/air_break.c \
 $(BUILD_DIR)/Discovery/Src/data_exchange_spi_real.c \
 $(BUILD_DIR)/Discovery/Src/device_time_hooks_real.c \
 $(BUILD_DIR)/Discovery/Src/t7_customview.c \
@@ -154,6 +155,7 @@ OBJS += \
 ./Discovery/Src/cavemode.o \
 ./Discovery/Src/compass_rose.o \
 ./Discovery/Src/ascent_guide.o \
+./Discovery/Src/air_break.o \
 ./Discovery/Src/data_exchange_spi_real.o \
 ./Discovery/Src/device_time_hooks_real.o \
 ./Discovery/Src/t7_customview.o \
@@ -230,6 +232,7 @@ C_DEPS += \
 ./Discovery/Src/cavemode.d \
 ./Discovery/Src/compass_rose.d \
 ./Discovery/Src/ascent_guide.d \
+./Discovery/Src/air_break.d \
 ./Discovery/Src/data_exchange_spi_real.d \
 ./Discovery/Src/device_time_hooks_real.d \
 ./Discovery/Src/t7_customview.d \
@@ -797,6 +800,14 @@ Discovery/Src/compass_rose.o: $(BUILD_DIR)/Discovery/Src/compass_rose.c
 	@echo ' '
 
 Discovery/Src/ascent_guide.o: $(BUILD_DIR)/Discovery/Src/ascent_guide.c
+	@echo 'Building file: $<'
+	@echo 'Invoking: MCU GCC Compiler'
+	@echo $(PWD)
+	arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16 -DSTM32 -DSTM32F4 -DSTM32F429xx -DSTM32F429IITx -I"$(BUILD_DIR)/Discovery/Inc" -I"$(BUILD_DIR)/Common/Drivers/CMSIS/Include" -I"$(BUILD_DIR)/Common/Drivers/STM32F4xx/Include" -I"$(BUILD_DIR)/Common/Drivers/STM32F4xx_HAL_Driver/Inc" -I"$(BUILD_DIR)/Common/Inc" -O2 -Wall -ffunction-sections -fmessage-length=0 -c -MMD -MP -MF"$(@:%.o=%.d)" -MT"$@" -o "$@" "$<"
+	@echo 'Finished building: $<'
+	@echo ' '
+
+Discovery/Src/air_break.o: $(BUILD_DIR)/Discovery/Src/air_break.c
 	@echo 'Building file: $<'
 	@echo 'Invoking: MCU GCC Compiler'
 	@echo $(PWD)

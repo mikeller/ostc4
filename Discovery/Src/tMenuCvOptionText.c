@@ -35,6 +35,7 @@
 #include "t7.h"
 #include "data_exchange_main.h"
 #include "ascent_guide.h"
+#include "air_break.h"
 #include "unit.h"
 
 /* Private function prototypes -----------------------------------------------*/
@@ -101,6 +102,26 @@ uint8_t tMCvOptText_refreshAscentRate(char* pText)
 	if(ascentGuide_cfgCheck(cfg) != 0)
 	{
 		snprintf(&pText[textPointer], 30 - textPointer, " !");
+	}
+	return strlen(pText);
+}
+
+/* The state is shown in front of the label, the summary behind it only if the hint is on:
+ * CNS trigger [%], time on the high ppO2 / break time [min], ppO2 of the break [bar]. */
+uint8_t tMCvOptText_refreshAirBreak(char* pText)
+{
+	const SAirBreakCfg *cfg = &settingsGetPointer()->airBreak;
+	uint8_t textPointer;
+
+	textPointer = snprintf(pText, 40, "%c %c%c\t", (cfg->enable != 0) ? '\005' : '\006', TXT_3BYTE, TXT3BYTE_AirBreaks);
+	if(cfg->enable != 0)
+	{
+		snprintf(&pText[textPointer], 40 - textPointer, "%u\016\016%%\017 %u'/%u' %u.%02u"
+				, cfg->cnsTrigger_pct
+				, cfg->highMinutes
+				, cfg->lowMinutes
+				, cfg->lowTarget_cbar / 100u
+				, cfg->lowTarget_cbar % 100u);
 	}
 	return strlen(pText);
 }

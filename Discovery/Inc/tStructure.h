@@ -133,6 +133,7 @@
 #define StDSELMARK	_MB(1,2,17,0,0)
 #define StDCAVETOGACTIVE _MB(1,2,18,0,0)
 #define StDCAVETOGDIR _MB(1,2,19,0,0)
+#define StDMAIRBRK _MB(1,2,20,0,0)
 
 
 
@@ -381,6 +382,14 @@
 #define StMOption_AscentRate_Band2			_MB(2,PAGE_SURF_CUST_OPT,7,5,0)
 #define StMOption_AscentRate_Band3Enable	_MB(2,PAGE_SURF_CUST_OPT,7,6,0)
 #define StMOption_AscentRate_Band3			_MB(2,PAGE_SURF_CUST_OPT,7,7,0)
+
+/* The air break page is not a line of the option menu either => line 8 */
+#define StMOption_AirBreak					_MB(2,PAGE_SURF_CUST_OPT,8,0,0)
+#define StMOption_AirBreak_Enable			_MB(2,PAGE_SURF_CUST_OPT,8,1,0)
+#define StMOption_AirBreak_CnsTrigger		_MB(2,PAGE_SURF_CUST_OPT,8,2,0)
+#define StMOption_AirBreak_HighTime			_MB(2,PAGE_SURF_CUST_OPT,8,3,0)
+#define StMOption_AirBreak_BreakTime		_MB(2,PAGE_SURF_CUST_OPT,8,4,0)
+#define StMOption_AirBreak_BreakPpO2		_MB(2,PAGE_SURF_CUST_OPT,8,5,0)
 
 /* PAGE 9 */
 #define StMSYS		_MB(2,9,0,0,0)
